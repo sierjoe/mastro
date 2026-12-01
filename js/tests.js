@@ -119,7 +119,7 @@ M.bowFor = bowFor;
    ===================================================================== */
 M.splitItems = function(paras){
   const items = []; let cur = null, part = '';
-  paras.forEach(raw => { const t = String(raw).replace(/\t+/g,' ').trim(); if(!t) return;
+  paras.forEach(raw => { const t = String(raw).replace(/\t+/g,' ').trim().replace(/^(\d)\s(\d)(\s*[.)])/, '$1$2$3'); if(!t) return;   // PDF text can split a number: "5 0 ." → "50."
     const m = t.match(/^(\d{1,3})\s*[.)]\s*(.*)$/) || t.match(/^(\d{1,3})\s+([A-Z_].*)$/);
     if(/^(test|part)\s+[IVX\d]+\b|^(directions?|instructions?)\s*:/i.test(t)){ part = t.slice(0, 80); cur = null; return; }
     if(m && (!cur || +m[1] !== cur.orig || m[2])){ cur = {no: items.length + 1, orig: +m[1], text: m[2] || '', opts: [], part}; items.push(cur); return; }

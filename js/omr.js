@@ -92,12 +92,13 @@ function findMarkers(G, sp){
   sp = sp || STD;
   const {w, h} = G; const b = binarize(G); const all = blobs(b, w, h);
   const minS = Math.max(4, Math.max(w, h) / 200), maxS = Math.max(w, h) / 10;
-  const cand = all.filter(o => o.bw >= minS && o.bh >= minS && o.bw <= maxS && o.bh <= maxS && Math.max(o.bw, o.bh) / Math.min(o.bw, o.bh) <= 1.6 && o.a / (o.bw * o.bh) >= 0.72)
-    .sort((p, q) => q.a - p.a).slice(0, 16);
+  // sheets whose bubbles get shaded bigger than the corner squares (sp.cand) look at more blobs; a turned square fills less of its box (sp.minFill)
+  const cand = all.filter(o => o.bw >= minS && o.bh >= minS && o.bw <= maxS && o.bh <= maxS && Math.max(o.bw, o.bh) / Math.min(o.bw, o.bh) <= 1.6 && o.a / (o.bw * o.bh) >= (sp.minFill || 0.72))
+    .sort((p, q) => q.a - p.a).slice(0, sp.cand || 16);
   const found = [];
   const n = cand.length;
   for(let i = 0; i < n; i++) for(let j = i + 1; j < n; j++) for(let k = j + 1; k < n; k++) for(let l = k + 1; l < n; l++){
-    const q = [cand[i], cand[j], cand[k], cand[l]]; const as = q.map(o => o.a); if(Math.max(...as) / Math.min(...as) > 3) continue;
+    const q = [cand[i], cand[j], cand[k], cand[l]]; const as = q.map(o => o.a); if(Math.max(...as) / Math.min(...as) > (sp.aRatio || 3)) continue;
     const cx = (q[0].x + q[1].x + q[2].x + q[3].x) / 4, cy = (q[0].y + q[1].y + q[2].y + q[3].y) / 4;
     q.sort((p, r) => Math.atan2(p.y - cy, p.x - cx) - Math.atan2(r.y - cy, r.x - cx));
     let sg = 0, ok = true; for(let t = 0; t < 4; t++){ const c = cross(q[t], q[(t+1)%4], q[(t+2)%4]); if(!sg) sg = Math.sign(c); else if(Math.sign(c) !== sg){ ok = false; break; } } if(!ok) continue;
@@ -120,7 +121,9 @@ function findMarkers(G, sp){
 }
 // first candidate whose QR corner checks out → {best, H}
 function locate(G, best, sp){ if(!best) return null; sp = sp || best.sp || STD;
-  if(sp.orient){ let top = null; for(const b of (best.alts || [best])){ const o = sp.orient(G, b, api); if(o && (!top || o.q > top.q)) top = {best: b, H: o.H, r: o.r, q: o.q}; } return top; }   // the best-fitting set of squares
+  // the sheet's own squares are its outermost marks: among the sets that look like the sheet, take the largest one that fits nearly as well as the best
+  if(sp.orient){ const ok = []; for(const b of (best.alts || [best])){ const o = sp.orient(G, b, api); if(o) ok.push({best: b, H: o.H, r: o.r, q: o.q}); }
+    if(!ok.length) return null; const top = Math.max(...ok.map(o => o.q)); return ok.find(o => o.q >= top - 0.1); }
   for(const b of (best.alts || [best])){ const o = orient(G, b); if(o) return {best: b, H: o.H, r: o.r}; } return null; }
 // homography mapping 4 src points → 4 dst points
 function homography(src, dst){
