@@ -157,7 +157,10 @@ async function scanner(sheet0){
       paused = true; if(navigator.vibrate) navigator.vibrate(40); $('#scWrap', b).hidden = true;
       showResult(sh, who, sc, key, L, tag); return true; };
     const grade = (img, w, h, best) => {
-      const G = O().toGray(img.data, w, h); const or = best.sp === (M.RX && M.RX.spec) ? null : O().locate(G, best);
+      const G = O().toGray(img.data, w, h);
+      // MASTRO's own sheet (QR code) first — it is printed beside the regional sheet; then the regional sheet
+      let or = best.sp === (M.RX && M.RX.spec) ? null : O().locate(G, best);
+      if(!or && best.sp === (M.RX && M.RX.spec)){ const bS = O().findMarkers(O().toGray(img.data, w, h, 1000)); if(bS){ or = O().locate(G, bS); if(or) best = bS; } }
       if(!or && rxOn()){ const r = gradeRx(G, img, w, h, best); if(r !== false) return r; }
       if(!or){ stable = 0; fails++;
         out.innerHTML = 'Squares found but the sheet is not clear yet — move closer so the sheet fills the screen, keep it upright (header at the top), avoid glare and shadows.' + (rxOn() && fails >= 3 ? ` <button class="btn sm" id="scDbg">📥 Save this picture</button> <span class="tiny muted">(send it to Claude to fix the reading)</span>` : '');

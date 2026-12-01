@@ -79,6 +79,7 @@ async function sheetsHtml(sh, people){
   return people.map((w, i) => `<div class="ash-blk ${i % 2 ? 'b2' : 'b1'}${i % 2 && i < people.length - 1 ? ' pb' : ''}" style="height:${BLOCK_H}mm">${sheetHtml(sh, w, L)}</div>`).join('');
 }
 M.asSheetsHtml = sheetsHtml;
+M.asOneSheet = async (sh, who) => { await M.loadScript('vendor/qrcode.js'); return sheetHtml(sh, who, O().layout(sh.parts)); };
 
 /* ---------------- editor ---------------- */
 const TYPE_FMT = (p) => p.type === 'true_false' ? 'tf' : p.type === 'error_identification' ? 'abcd'

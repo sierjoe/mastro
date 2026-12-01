@@ -1930,3 +1930,7 @@ table.month tr.tagrow td.sticky-col{opacity:1}
 .ia-rep .ia-it tr.low td{background:#fbe3e0}.ia-rep .ia-it td.k{font-weight:800}
 .ia-rep .ia-comp{margin-top:6px}
 .rx-page.one{justify-content:center}
+.rx-page.pair{justify-content:space-evenly}.rx-page.pair .rx-half{flex:none}
+.rx-ms{flex:none;display:flex;align-items:center;justify-content:center;height:100%}
+.rx-rot{position:relative;width:125mm;height:190mm}
+.rx-rot .ash{position:absolute;left:0;top:0;margin:0;transform-origin:top left;transform:translateX(125mm) rotate(90deg)}

@@ -101,6 +101,10 @@ function sheetHtml(w, sh, Hmm, shade){
 }
 async function pagesHtml(sh, people, paper, shade, per){
   const P = PAPERS[paper] || PAPERS.a4; const mg = 0.3 * 25.4;
+  if(per === 'pair'){ const ih = P.h - 2 * mg - 0.6, iw = P.w - 2 * mg - 0.6; const H = Math.min(ih, (iw - 128) * PH / PW);   // region sheet | MASTRO sheet (turned) for the same learner
+    const out = []; for(let i = 0; i < people.length; i++){ const w = people[i]; const ms = await M.asOneSheet(sh, {lk: w.lk || '', name: w.name || '', section: w.section || ''});
+      out.push(`<div class="rx-page pair${i < people.length - 1 ? ' pb' : ''}" style="width:${iw.toFixed(2)}mm;height:${ih.toFixed(2)}mm"><div class="rx-half">${sheetHtml(w, sh, H, shade)}</div><div class="rx-cut"></div><div class="rx-ms"><div class="rx-rot">${ms}</div></div></div>`); }
+    return out.join(''); }
   if(per === 1){ const iw = P.h - 2 * mg - 0.6, ih = P.w - 2 * mg - 0.6; const H = Math.min(ih, iw * PH / PW);   // one sheet on a whole portrait page
     return people.map((w, i) => `<div class="rx-page one${i < people.length - 1 ? ' pb' : ''}" style="width:${iw.toFixed(2)}mm;height:${ih.toFixed(2)}mm"><div class="rx-half">${sheetHtml(w, sh, H, shade)}</div></div>`).join(''); }
   const ih = P.h - 2 * mg - 0.6, iw = P.w - 2 * mg - 0.6;
@@ -111,7 +115,7 @@ async function pagesHtml(sh, people, paper, shade, per){
 }
 const loadImg = (src) => new Promise(r => { const im = new Image(); im.onload = im.onerror = () => r(im); im.src = src; });
 
-const pui = {src: '', mode: 'class', paper: 'a4', shade: true, blanks: 0, copies: 10, skipOut: true, per: 2, each: 1};
+const pui = {src: '', mode: 'class', paper: 'a4', shade: true, blanks: 0, copies: 10, skipOut: true, per: 'pair', each: 1};
 async function printDialog(sh){
   const a = sync(sh); const SRC = M.asSources(); if(!SRC.find(s => s.id === pui.src)) pui.src = (SRC.find(s => String((s.E && s.E.grade) || (s.c && s.c.grade)) === String(a.grade)) || SRC[0] || {}).id || '';
   let roster = []; const picked = new Set();
@@ -123,7 +127,7 @@ async function printDialog(sh){
       <div class="seg" id="rpMode">${[['class','Whole section'],['some','Selected learners'],['blank','Blank copies']].map(([k, l]) => `<button data-m="${k}" class="${k === pui.mode ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="seg" id="rpPaper">${Object.entries(PAPERS).map(([k, p]) => `<button data-p="${k}" class="${k === pui.paper ? 'on' : ''}">${p.label}</button>`).join('')}</div></div>
     <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:10px;align-items:center">
-      <span class="small muted">Layout</span><div class="seg" id="rpPer">${[[2,'2 per page (half size)'],[1,'1 per page (full size)']].map(([k, l]) => `<button data-n="${k}" class="${k === pui.per ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <span class="small muted">Layout</span><div class="seg" id="rpPer">${[['pair','Region + MASTRO sheet (scan the MASTRO side)'],[2,'2 per page (half size)'],[1,'1 per page (full size)']].map(([k, l]) => `<button data-n="${k}" class="${String(k) === String(pui.per) ? 'on' : ''}">${l}</button>`).join('')}</div>
       <span class="small muted">Copies per learner</span><div class="seg" id="rpEach">${[1, 2].map(k => `<button data-n="${k}" class="${k === pui.each ? 'on' : ''}">${k}</button>`).join('')}</div></div>
     <div id="rpBody" style="margin-top:10px"></div>
     <label class="row small" style="gap:6px;margin-top:10px;cursor:pointer"><input type="checkbox" id="rpShade" ${pui.shade ? 'checked' : ''}> Shade each learner's LRN bubbles (the phone reads the LRN to know whose paper it is)</label>
@@ -135,9 +139,9 @@ async function printDialog(sh){
     const people = () => { const s = src(); const sec = s ? s.section : ''; const base = {school: String(S.schoolId || ''), grade: gradeOf(s) ? 'Grade ' + gradeOf(s) : '', subject: a.subject};
       if(pui.mode === 'blank') return Array.from({length: Math.max(1, Math.min(200, pui.copies))}, () => Object.assign({name: '', section: '', lrn: ''}, base));
       const L = pui.mode === 'some' ? roster.filter(x => picked.has(x.name)) : roster.filter(x => !(pui.skipOut && (x.out || (x.tag && M.ecrTagOut && M.ecrTagOut(x.tag)))));
-      return [...L.flatMap(x => Array.from({length: pui.each}, () => Object.assign({name: x.name, section: sec, lrn: lrnOf(x.name, sec)}, base))), ...Array.from({length: pui.blanks}, () => Object.assign({name: '', section: sec, lrn: ''}, base))]; };
+      return [...L.flatMap(x => Array.from({length: pui.each}, () => Object.assign({name: x.name, section: sec, lk: x.lk || '', lrn: lrnOf(x.name, sec)}, base))), ...Array.from({length: pui.blanks}, () => Object.assign({name: '', section: sec, lrn: ''}, base))]; };
     const info = () => { const P = people(); const noL = P.filter(p => p.name && !/^\d{12}$/.test(p.lrn)).length;
-      $('#rpInfo', b).innerHTML = `<b>${P.length}</b> answer sheet(s) on <b>${pui.per === 1 ? P.length : Math.ceil(P.length / 2)}</b> page(s) of ${PAPERS[pui.paper].label}${pui.per === 1 ? ' (portrait, full size)' : ''}${pui.per === 2 && pui.each === 2 ? ' — each learner gets a whole page (both halves)' : ''}.${noL ? ` <span class="low">${noL} learner(s) have no LRN yet</span> — tap <b>✎ LRNs of this section</b> (type them or import the SF1), or they will be asked for by name when scanned.` : ''}`; };
+      $('#rpInfo', b).innerHTML = `<b>${P.length}</b> ${pui.per === 'pair' ? 'learner(s)' : 'answer sheet(s)'} on <b>${pui.per === 1 || pui.per === 'pair' ? P.length : Math.ceil(P.length / 2)}</b> page(s) of ${PAPERS[pui.paper].label}${pui.per === 1 ? ' (portrait, full size)' : pui.per === 'pair' ? ' (landscape) — left: the Region X sheet; right: the MASTRO sheet with its QR code, which the phone scans' : ''}${pui.per === 2 && pui.each === 2 ? ' — each learner gets a whole page (both halves)' : ''}.${noL ? ` <span class="low">${noL} learner(s) have no LRN yet</span> — tap <b>✎ LRNs of this section</b> (type them or import the SF1), or they will be asked for by name when scanned.` : ''}`; };
     const body = () => { if(pui.mode === 'blank'){ $('#rpBody', b).innerHTML = `<label class="field">Number of blank copies<input class="input" id="rpCp" inputmode="numeric" value="${pui.copies}" style="max-width:120px"></label>`; $('#rpCp', b).oninput = e => { pui.copies = parseInt(e.target.value) || 1; info(); }; return info(); }
       if(!roster.length){ $('#rpBody', b).innerHTML = '<div class="empty small">No learners in this section.</div>'; return info(); }
       if(pui.mode === 'class'){ $('#rpBody', b).innerHTML = `<div class="small">${roster.length} learner(s).</div>
@@ -154,7 +158,7 @@ async function printDialog(sh){
     $('#rpMode', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; pui.mode = x.dataset.m; $$('#rpMode button', b).forEach(y => y.classList.toggle('on', y === x)); body(); };
     $('#rpPaper', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; pui.paper = x.dataset.p; $$('#rpPaper button', b).forEach(y => y.classList.toggle('on', y === x)); info(); };
     $('#rpShade', b).onchange = e => { pui.shade = e.target.checked; };
-    $('#rpPer', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; pui.per = +x.dataset.n; $$('#rpPer button', b).forEach(y => y.classList.toggle('on', y === x)); info(); };
+    $('#rpPer', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; pui.per = x.dataset.n === 'pair' ? 'pair' : +x.dataset.n; $$('#rpPer button', b).forEach(y => y.classList.toggle('on', y === x)); info(); };
     $('#rpEach', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; pui.each = +x.dataset.n; $$('#rpEach button', b).forEach(y => y.classList.toggle('on', y === x)); info(); };
     $('#rpSrc', b).onchange = load; $('#rpX', b).onclick = M.closeModal;
     $('#rpLrn', b).onclick = () => { const s = src(); if(!s) return; lrnEditor(s, roster, () => printDialog(sh)); };
@@ -302,7 +306,7 @@ function editor(sh0){
         $('#rxTv', P2).onclick = () => { if(!a.paper || !bowOf(a)) return M.toast('Upload the exam first (and the Budget of Work for this grade)'); M.rdPreview(`TOS · ${sh.title}`, [tosPage(sh)], true); }; }
       if(tab === 'print') P2.innerHTML = `<div class="card"><h3 style="margin-top:0">Answer sheets</h3><p class="small muted" style="margin-top:0">The regional 50-item sheet, 2 per page (A4 or 8.5 × 13). Choose the section; names, LRNs, School ID ${esc(M.S.settings.schoolId || '')}, Grade ${esc(a.grade)} and ${esc(a.subject)} are printed on each copy.</p>
           <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" id="rxPr">${ico('print')} Print answer sheets…</button><button class="btn" id="rxSc">📷 Scan papers</button><button class="btn" id="rxRs">📊 Scores &amp; ECR</button><button class="btn" id="rxIa">📈 Item analysis</button></div>
-          <p class="tiny muted" style="margin-top:10px">Scanning: hold the phone over one answer sheet so the 4 black squares show. MASTRO reads the shaded LRN to know whose paper it is, then checks items 1–${nOf(sh)}. Scores go to the ECR (TE column) from 📊 Scores, as before.</p></div>`;
+          <p class="tiny muted" style="margin-top:10px">Scanning: point the phone at the <b>MASTRO sheet</b> (the side with the QR code) — it reads whose paper it is from the code. A regional sheet printed alone is read by its shaded LRN. Scores go to the ECR (TE column) from 📊 Scores, as before.</p></div>`;
       // header fields
       $('#rxT', b).onchange = e => { sh.title = e.target.value.trim(); if(sh.id) save(); };
       $('#rxG', b).onchange = e => { a.grade = e.target.value; if(a.paper) a.paper.map = null; if(sh.id) save(); draw(); };
