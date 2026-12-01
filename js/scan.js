@@ -110,7 +110,7 @@ function sendScores(sh){
 /* ======================= the scanner ======================= */
 async function scanner(sheet0){
   await M.loadScript('vendor/jsQR.js');
-  let stream = null, raf = 0, last = 0, idle = 0, busy = false, paused = false, stable = 0, prevQ = null, skipQR = '', skipUntil = 0, saved = 0;
+  let stream = null, raf = 0, last = 0, idle = 0, busy = false, paused = false, stable = 0, prevQ = null, skipQR = '', skipUntil = 0, saved = 0; let fails = 0;
   M.modal(`Scan · ${sheet0 ? sheet0.title : 'answer sheets'}`, `
     <div class="omr-cam" id="scWrap"><video id="scV" playsinline muted></video><canvas id="scO"></canvas></div>
     <div id="scOut" class="small" style="margin-top:10px;text-align:center">Lay one answer sheet flat in good light. Hold the phone above it so all <b>4 black squares</b> are on the screen — it scans by itself.</div>
@@ -139,9 +139,16 @@ async function scanner(sheet0){
       busy = true; try { grade(img, w, h, best); } catch(e){ console.error(e); out.innerHTML = `<span class="low">Could not read that sheet — try again.</span>`; } busy = false; };
     // Region X term-exam sheets: no QR — the shaded LRN tells whose paper it is
     const rxSheet = () => sheet0 && sheet0.rx ? sheet0 : [...sheets().filter(s => s.rx)].sort((a, b) => (b.edited || '').localeCompare(a.edited || ''))[0];
-    const gradeRx = (G, img, w, h, best0) => {
-      let bR = best0.sp === M.RX.spec ? best0 : O().findMarkers(O().toGray(img.data, w, h, 1000), M.RX.spec); if(!bR) return false;
-      const or = O().locate(G, bR, M.RX.spec); if(!or) return false;
+    // part of the frame (one half of an uncut page, or the sheet off to one side)
+    const crop = (img, w, h, x0, y0, cw, ch) => { const d = new Uint8ClampedArray(cw * ch * 4); for(let y = 0; y < ch; y++) d.set(img.data.subarray(((y0 + y) * w + x0) * 4, ((y0 + y) * w + x0 + cw) * 4), y * cw * 4); return {data: d, w: cw, h: ch}; };
+    const findRx = (img, w, h, best0) => {
+      const tryOne = (data, ww, hh, b0) => { const bR = b0 || O().findMarkers(O().toGray(data, ww, hh, 1000), M.RX.spec); if(!bR) return null; const G = O().toGray(data, ww, hh); const or = O().locate(G, bR, M.RX.spec); return or ? {G, or} : null; };
+      let r = tryOne(img.data, w, h, best0 && best0.sp === M.RX.spec ? best0 : null); if(r) return r;
+      const parts = w >= h ? [[0, 0, Math.round(w * 0.56), h], [Math.round(w * 0.44), 0, w - Math.round(w * 0.44), h]] : [[0, 0, w, Math.round(h * 0.56)], [0, Math.round(h * 0.44), w, h - Math.round(h * 0.44)]];
+      for(const [x0, y0, cw, ch] of parts){ const c = crop(img, w, h, x0, y0, cw, ch); r = tryOne(c.data, cw, ch); if(r) return r; }
+      return null; };
+    const gradeRx = (G0, img, w, h, best0) => {
+      const f = findRx(img, w, h, best0); if(!f) return false; const G = f.G, or = f.or;
       const sh = rxSheet(); if(!sh) return false;
       const lr = O().read(G, or.H, M.RX.lrnLayout()); const lrn = lr.items.map(x => x.ans || '?').join('');
       const tag = 'RX|' + sh.id + '|' + lrn; if(tag === skipQR && Date.now() < skipUntil) return true;
@@ -152,7 +159,10 @@ async function scanner(sheet0){
     const grade = (img, w, h, best) => {
       const G = O().toGray(img.data, w, h); const or = best.sp === (M.RX && M.RX.spec) ? null : O().locate(G, best);
       if(!or && rxOn()){ const r = gradeRx(G, img, w, h, best); if(r !== false) return r; }
-      if(!or){ stable = 0; out.innerHTML = 'Squares found but the sheet is not clear yet — move so the whole sheet fills the screen, avoid glare and shadows.'; return false; }
+      if(!or){ stable = 0; fails++;
+        out.innerHTML = 'Squares found but the sheet is not clear yet — move closer so the sheet fills the screen, keep it upright (header at the top), avoid glare and shadows.' + (rxOn() && fails >= 3 ? ` <button class="btn sm" id="scDbg">📥 Save this picture</button> <span class="tiny muted">(send it to Claude to fix the reading)</span>` : '');
+        const db = $('#scDbg', b); if(db) db.onclick = () => { const c2 = document.createElement('canvas'); c2.width = w; c2.height = h; c2.getContext('2d').putImageData(img, 0, 0); c2.toBlob(bl => M.downloadBlob(bl, 'MASTRO scan ' + new Date().toISOString().slice(0, 19).replace(/:/g, '') + '.jpg'), 'image/jpeg', 0.92); };
+        return false; }
       let qr = null; for(const p of [8, 10, 6]){ const q = O().qrCrop(G, or.H, p); qr = jsQR(q.data, q.w, q.h, {inversionAttempts: 'dontInvert'}); if(qr) break; }
       if(!qr) qr = jsQR(img.data, w, h, {inversionAttempts: 'dontInvert'});
       if(!qr){ out.innerHTML = `Paper found — move a little closer so the code can be read.`; stable = 0; return false; }

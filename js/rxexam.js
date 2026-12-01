@@ -45,8 +45,12 @@ function orientRx(G, best, A){
     for(let r = 0; r < GY; r++) for(let c = 0; c < GX; c++){ let lw = 0; for(let dr = -1; dr <= 1; dr++) for(let dc = -1; dc <= 1; dc++){ const rr = r + dr, cc = c + dc; if(rr >= 0 && rr < GY && cc >= 0 && cc < GX) lw = Math.max(lw, P90[rr * GX + cc]); }
       const th = Math.min(DK * 1.15, lw * 0.72); pv.push(SM[r * GX + c].filter(x => x < th).length / 16); }
     const pm = MASKW.reduce((a, w, i) => a + w * pv[i], 0) / MASKN; let sxy = 0, sxx = 0, syy = 0; pv.forEach((v, i) => { if(!MASKW[i]) return; const x = tv[i] - tm, y = v - pm; sxy += x * y; sxx += x * x; syy += y * y; });
-    return {H: Hm, q: sxy / Math.sqrt((sxx * syy) || 1)}; }).sort((a, b) => b.q - a.q);
-  const o = outs[0]; o.r = o.q; return o.q >= 0.3 ? o : null;
+    const t0 = A.proj(Hm, MC[0][0], MC[0][1]), t1 = A.proj(Hm, MC[1][0], MC[1][1]);
+    return {H: Hm, q: sxy / Math.sqrt((sxx * syy) || 1), topY: (t0[1] + t1[1]) / 2, flat: Math.abs(t1[1] - t0[1]) < Math.abs(t1[0] - t0[0]) && t1[0] > t0[0]}; }).sort((a, b) => b.q - a.q);
+  // a clear match decides; when the picture is small or blurry the two turns look alike — then trust the sheet being upright (header at the top)
+  let o = outs[0].q >= 0.2 && outs[0].q - outs[1].q >= 0.1 ? outs[0] : null;
+  if(!o){ const up = outs.find(x => x.flat); if(up && up.q >= 0.18) o = up; }
+  if(o) o.r = o.q; return o;
 }
 const spec = {MK: u(69), R: longC / shortC, longC: u(longC), orient: orientRx, keep: 40, cand: 40, minFill: 0.6, aRatio: 2};
 function layout(n){
