@@ -49,6 +49,7 @@ async function rosterOf(src){
   return M.sortedLearners(src.c).map(l => ({name: l.name, sex: l.sex, lk: l.id, tag: l.status || '', out: !M.counted(l)}));
 }
 const sortRoster = (L) => [...L].sort((a, b) => (a.sex === b.sex ? 0 : a.sex === 'M' ? -1 : 1) || a.name.localeCompare(b.name));
+M.asSources = sources; M.asRosterOf = rosterOf; M.asSortRoster = sortRoster;
 
 /* ---------------- the sheet (absolute mm layout from omr.js, so the scanner knows where every bubble is) ---------------- */
 // QR on every sheet: MA2|sheet id|learner key|name|section
@@ -186,23 +187,24 @@ M.asheetSection = function(box){
   box.innerHTML = `<div class="card as-head"><div class="row" style="gap:12px;flex-wrap:wrap"><div class="grow"><h2 style="margin:0">${ico('assess','width:22px;height:22px;vertical-align:-4px')} Answer sheets</h2>
       <div class="small muted" style="margin-top:4px">1 · Make the sheet and its answer key &nbsp; 2 · Print (2 per A4 page) &nbsp; 3 · Scan with your phone &nbsp; 4 · See the scores per section</div></div>
       <button class="btn sm" id="asRx" title="${phone ? 'Take in an answer key shown on your MacBook' : 'Take in the scores scanned on your iPhone'}">📥 ${phone ? 'Receive key' : 'Receive scores from iPhone'}</button>
-      <button class="btn primary" id="asNew">${ico('plus')} New answer sheet</button></div></div>
+      <button class="btn" id="asRxN">🏛 Region X term exam ${M.newTag('rx-exam')}</button><button class="btn primary" id="asNew">${ico('plus')} New answer sheet</button></div></div>
     ${L.length ? `<div class="as-cards">${L.map(s => { const k = keyed(s), bub = s.parts.reduce((a, p) => a + (FMTS[p.fmt] && FMTS[p.fmt].ch ? +p.n : 0), 0), n = nScans(s.id);
       return `<div class="card as-card"><div class="row" style="align-items:flex-start"><div class="grow"><div class="title"><b>${esc(s.title)}</b></div>
-          <div class="tiny muted" style="margin-top:3px">${total(s)} items${k < bub ? ` · <span class="low">answer key ${k}/${bub}</span>` : ''}</div></div>
-          <div class="as-menu"><button class="icon-btn" data-asm="${s.id}" title="More">⋯</button><div class="as-pop" hidden><button data-ase="${s.id}">${ico('edit')} Edit</button><button data-ask="${s.id}">📱 Send key to iPhone</button><button data-asd="${s.id}" class="low">✕ Delete</button></div></div></div>
-        <div class="as-acts"><button class="btn sm" data-asp="${s.id}">${ico('print')} Print</button><button class="btn sm primary" data-ass="${s.id}">📷 Scan</button><button class="btn sm" data-asr="${s.id}">📊 Scores${n ? ` <span class="chip" style="margin-left:4px;padding:1px 7px">${n}</span>` : ''}</button><button class="btn sm" data-asi="${s.id}" title="How many got each item right or wrong, per section">🔎 Item analysis ${M.newTag('item-analysis')}</button></div></div>`; }).join('')}</div>`
+          <div class="tiny muted" style="margin-top:3px">${s.rx ? `<span class="chip gold" style="font-size:10px;padding:1px 7px">🏛 Region X sheet</span> Grade ${esc(s.rx.grade)} · Term ${esc(s.rx.term)} · ` : ''}${total(s)} items${k < bub ? ` · <span class="low">answer key ${k}/${bub}</span>` : ''}</div></div>
+          <div class="as-menu"><button class="icon-btn" data-asm="${s.id}" title="More">⋯</button><div class="as-pop" hidden><button data-ase="${s.id}">${ico('edit')} ${s.rx ? 'Exam · key · TOS' : 'Edit'}</button><button data-ask="${s.id}">📱 Send key to iPhone</button><button data-asd="${s.id}" class="low">✕ Delete</button></div></div></div>
+        <div class="as-acts">${s.rx ? `<button class="btn sm" data-ase="${s.id}">🏛 Exam · key · TOS</button>` : ''}<button class="btn sm" data-asp="${s.id}">${ico('print')} Print</button><button class="btn sm primary" data-ass="${s.id}">📷 Scan</button><button class="btn sm" data-asr="${s.id}">📊 Scores${n ? ` <span class="chip" style="margin-left:4px;padding:1px 7px">${n}</span>` : ''}</button><button class="btn sm" data-asi="${s.id}" title="How many got each item right or wrong, per section">🔎 Item analysis ${M.newTag('item-analysis')}</button></div></div>`; }).join('')}</div>`
       : `<div class="card" style="margin-top:20px"><div class="empty">No answer sheets yet. Tap <b>New answer sheet</b>.</div></div>`}`;
   const get = (id) => store().find(x => x.id === id);
   $('#asNew', box).onclick = () => editor();
+  $('#asRxN', box).onclick = () => M.rxEditor();
   $('#asRx', box).onclick = () => M.scanReceive();
   $$('[data-asm]', box).forEach(x => x.onclick = e => { e.stopPropagation(); const pop = x.nextElementSibling; const was = !pop.hidden; $$('.as-pop', box).forEach(p => p.hidden = true); pop.hidden = was; });
   box.onclick = e => { if(!e.target.closest('.as-menu')) $$('.as-pop', box).forEach(p => p.hidden = true); };
-  $$('[data-asp]', box).forEach(x => x.onclick = () => printDialog(get(x.dataset.asp)));
+  $$('[data-asp]', box).forEach(x => x.onclick = () => { const s = get(x.dataset.asp); s.rx ? M.rxPrint(s) : printDialog(s); });
   $$('[data-ass]', box).forEach(x => x.onclick = () => M.scanOpen(get(x.dataset.ass)));
   $$('[data-asr]', box).forEach(x => x.onclick = () => M.scanReport(get(x.dataset.asr)));
   $$('[data-asi]', box).forEach(x => x.onclick = () => M.itemAnalysis(get(x.dataset.asi)));
-  $$('[data-ase]', box).forEach(x => x.onclick = () => editor(get(x.dataset.ase)));
+  $$('[data-ase]', box).forEach(x => x.onclick = () => { const s = get(x.dataset.ase); s.rx ? M.rxEditor(s) : editor(s); });
   $$('[data-ask]', box).forEach(x => x.onclick = () => M.scanSendKey(get(x.dataset.ask)));
   $$('[data-asd]', box).forEach(x => x.onclick = () => { const s = get(x.dataset.asd); if(!s || !confirm(`Delete the answer sheet “${s.title}” and its scanned scores?`)) return;
     M.S.asheets = store().filter(y => y !== s); M.S.scans = (M.S.scans || []).filter(r => r.sheet !== s.id); M.save(); M.asheetSection(box); });

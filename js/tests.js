@@ -409,5 +409,5 @@ function tosPrint(a, c, B, D, R){
     M.printSign(c, 'Prepared by:', 'Noted by:').replace('Class Adviser','Subject Teacher'), '@page{size:A4 landscape}');
 }
 
-M.iaViewEcr = viewEcr; M.iaViewBow = viewBow;
+M.iaViewEcr = viewEcr; M.iaViewBow = viewBow; M.iaAutoMap = autoMap;
 })();

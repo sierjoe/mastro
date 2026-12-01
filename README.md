@@ -20,6 +20,12 @@ Offline forms, documents and class management for the class adviser
 - **Printouts**: SF9 in A4 or A5 (portrait or landscape) with DepEd and school seals (upload them in Settings).
 - **Repository** and **Settings** (backup/restore).
 
+### New in v6.25
+- **Assessments → 🏛 Region X term exam**: the regional 50-item answer sheet, printed **2 per page** (A4 or 8.5 × 13, landscape). Pick the section and each copy gets the name, section, LRN (written and shaded), School ID, grade level and subject. **✎ LRNs of this section** lets you type LRNs or import a section's SF1 for sections that aren't your advisory class.
+- **Exam file → answer key → TOS**: upload the regional exam (Word or PDF). MASTRO reads the items and takes the answer key if the file has one. You can also use **✨ Check with Claude** (copy the request, paste the reply: key + competency + Bloom level per item) or tap/type the key yourself. The answer key and the TOS (Revised Bloom's 6 levels, from the Budget of Work) can be viewed, printed, or downloaded as PDF or Excel.
+- **Scanning the regional sheet**: the phone finds the 4 squares and reads the shaded LRN to know whose paper it is. It then checks items 1–50 the same way as before: 📊 Scores → ⬆ Upload to ECR (TE column).
+- **Item analysis report**: 2 pages per section, with the division seal (new slot in Settings) and the school seal. Page 1 has mean, SD, MPS, mastery level, difficulty, discrimination, decision counts, per-competency mastery and findings. Page 2 has the item statistics. Both pages are signed by the subject teacher and noted by the School Principal II. A summary of all sections is included. View, print, PDF or Excel.
+
 ### New in v6.24
 - **BULIG Hub → Progress: type results by hand** (to catch up from paper records). Tap any cell to type, fix or delete a result. **✎ Enter results** types one activity for the whole class at once. Level 4 takes miscues plus the reading time (m:ss) or the words per minute, and works out the score and level. Other levels take score / total. Typed results carry a small dot.
 - **Other teacher-assessors**: tag learners who are in another teacher's BULIG group (Reading → BULIG → 👩‍🏫 Other assessors, or Hub → Progress → Assessors). "Tick Frustration readers" selects them quickly. They show a 👩‍🏫 chip everywhere in Reading. The Hub progress can show All · My learners · Other assessors.

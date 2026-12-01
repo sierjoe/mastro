@@ -12,6 +12,7 @@ const O = () => M.omr;
 const scans = () => (M.S.scans = Array.isArray(M.S.scans) ? M.S.scans : []);
 const sheets = () => M.asStore();
 const isPhone = () => /iPhone|iPod|Android/i.test(navigator.userAgent);
+const rxOn = () => !!(M.RX && sheets().some(s => s.rx));
 const nm = (s) => M.normName(s || '');
 const secName = (s) => String(s || '').trim() || 'No section';
 
@@ -123,7 +124,7 @@ async function scanner(sheet0){
       g.strokeStyle = ok ? '#2bd47d' : '#f5c242'; g.lineWidth = 4; g.beginPath(); q.forEach((p, i) => i ? g.lineTo(ox + p.x * k, oy + p.y * k) : g.moveTo(ox + p.x * k, oy + p.y * k)); g.closePath(); g.stroke(); };
     const tick = (t) => { raf = requestAnimationFrame(tick); if(paused || busy || t - last < 160 || v.readyState < 2 || !v.videoWidth) return; last = t;
       const w = v.videoWidth, h = v.videoHeight; cv.width = w; cv.height = h; cx.drawImage(v, 0, 0, w, h);
-      const img = cx.getImageData(0, 0, w, h); const g0 = O().toGray(img.data, w, h, 1000); const best = O().findMarkers(g0);
+      const img = cx.getImageData(0, 0, w, h); const g0 = O().toGray(img.data, w, h, 1000); let best = O().findMarkers(g0); if(!best && rxOn()) best = O().findMarkers(g0, M.RX.spec);
       if(!best){ stable = 0; prevQ = null; drawQuad(null);
         if(idle === 25) out.innerHTML = `Looking for the <b>4 black squares</b>… Keep the whole sheet on screen, flat, with no shadow on the corners. Still nothing? Tap <b>📸 Take photo</b>.`;
         if(++idle % 4 === 0){ const k = Math.min(1, 900 / Math.max(w, h)), sw = Math.round(w * k), shh = Math.round(h * k); const c2 = document.createElement('canvas'); c2.width = sw; c2.height = shh; const x2 = c2.getContext('2d'); x2.drawImage(v, 0, 0, sw, shh);
@@ -136,8 +137,22 @@ async function scanner(sheet0){
       stable = moved < 0.01 ? stable + 1 : 0; drawQuad(best.q, stable >= 2);
       if(stable < 2) return;
       busy = true; try { grade(img, w, h, best); } catch(e){ console.error(e); out.innerHTML = `<span class="low">Could not read that sheet — try again.</span>`; } busy = false; };
+    // Region X term-exam sheets: no QR — the shaded LRN tells whose paper it is
+    const rxSheet = () => sheet0 && sheet0.rx ? sheet0 : [...sheets().filter(s => s.rx)].sort((a, b) => (b.edited || '').localeCompare(a.edited || ''))[0];
+    const gradeRx = (G, img, w, h, best0) => {
+      let bR = best0.sp === M.RX.spec ? best0 : O().findMarkers(O().toGray(img.data, w, h, 1000), M.RX.spec); if(!bR) return false;
+      const or = O().locate(G, bR, M.RX.spec); if(!or) return false;
+      const sh = rxSheet(); if(!sh) return false;
+      const lr = O().read(G, or.H, M.RX.lrnLayout()); const lrn = lr.items.map(x => x.ans || '?').join('');
+      const tag = 'RX|' + sh.id + '|' + lrn; if(tag === skipQR && Date.now() < skipUntil) return true;
+      const L = M.RX.layout(M.asTotal(sh)); const res = O().read(G, or.H, L); const key = M.asKey(sh); const sc = O().score(res, key);
+      const who = M.rxWhoByLrn(lrn) || {lk: '', name: '', section: '', lrn: /^\d{12}$/.test(lrn) ? lrn : ''};
+      paused = true; if(navigator.vibrate) navigator.vibrate(40); $('#scWrap', b).hidden = true;
+      showResult(sh, who, sc, key, L, tag); return true; };
     const grade = (img, w, h, best) => {
-      const G = O().toGray(img.data, w, h); const or = O().locate(G, best); if(!or){ stable = 0; out.innerHTML = 'Squares found but the sheet is not clear yet — move so the whole sheet fills the screen, avoid glare and shadows.'; return false; }
+      const G = O().toGray(img.data, w, h); const or = best.sp === (M.RX && M.RX.spec) ? null : O().locate(G, best);
+      if(!or && rxOn()){ const r = gradeRx(G, img, w, h, best); if(r !== false) return r; }
+      if(!or){ stable = 0; out.innerHTML = 'Squares found but the sheet is not clear yet — move so the whole sheet fills the screen, avoid glare and shadows.'; return false; }
       let qr = null; for(const p of [8, 10, 6]){ const q = O().qrCrop(G, or.H, p); qr = jsQR(q.data, q.w, q.h, {inversionAttempts: 'dontInvert'}); if(qr) break; }
       if(!qr) qr = jsQR(img.data, w, h, {inversionAttempts: 'dontInvert'});
       if(!qr){ out.innerHTML = `Paper found — move a little closer so the code can be read.`; stable = 0; return false; }
@@ -154,7 +169,7 @@ async function scanner(sheet0){
       const url = URL.createObjectURL(f), im = new Image();
       im.onload = () => { URL.revokeObjectURL(url); const k = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
         cv.width = w; cv.height = h; cx.drawImage(im, 0, 0, w, h); const img = cx.getImageData(0, 0, w, h);
-        const best = O().findMarkers(O().toGray(img.data, w, h, 1000));
+        const g1 = O().toGray(img.data, w, h, 1000); let best = O().findMarkers(g1); if(!best && rxOn()) best = O().findMarkers(g1, M.RX.spec);
         if(!best){ out.innerHTML = '<span class="low">Could not find the 4 black squares in that photo.</span> Take it from straight above, whole sheet in the picture, no shadow on the corners.'; return; }
         busy = true; try { grade(img, w, h, best); } catch(er){ console.error(er); out.innerHTML = '<span class="low">Could not read that photo — try again.</span>'; } busy = false; };
       im.onerror = () => { URL.revokeObjectURL(url); out.innerHTML = '<span class="low">Could not open that photo.</span>'; }; im.src = url; };
@@ -166,7 +181,7 @@ async function scanner(sheet0){
       const draw = () => {
         const dup = name ? scans().find(r => recKey(r) === recKey({sheet: sh.id, section, lk: who.lk, name})) : null;
         out.innerHTML = `<div class="sc-res">
-          <div class="row" style="gap:10px;align-items:center"><div class="grow" style="text-align:left"><div class="title"><b>${name ? esc(name) : 'Blank sheet — whose paper?'}</b></div><div class="tiny muted">${esc(section || 'No section')}${sheet0 && sh.id !== sheet0.id ? ` · <b>${esc(sh.title)}</b>` : ''}</div></div>
+          <div class="row" style="gap:10px;align-items:center"><div class="grow" style="text-align:left"><div class="title"><b>${name ? esc(name) : who.lrn ? 'LRN ' + esc(who.lrn) + ' — whose paper?' : 'Blank sheet — whose paper?'}</b></div><div class="tiny muted">${esc(section || 'No section')}${sheet0 && sh.id !== sheet0.id ? ` · <b>${esc(sh.title)}</b>` : ''}</div></div>
             <div class="sc-score"><b>${total()}</b><span>/ ${L.n}</span></div></div>
           ${!who.name ? `<div class="row" style="gap:6px;margin-top:8px"><input class="input" id="srN" list="srNL" placeholder="Learner's name (Last, First)" style="flex:2"><input class="input" id="srS" list="srSL" placeholder="Section" style="flex:1"></div>
             <datalist id="srNL">${knownNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist><datalist id="srSL">${[...new Set(scans().map(r => r.section).filter(Boolean))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}

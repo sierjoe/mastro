@@ -9,6 +9,8 @@ const FMT = {abcd:['A','B','C','D'], abcde:['A','B','C','D','E'], abc:['A','B','
 const W = 190, H = 125, MK = 5;                                    // corner squares are 5 mm
 const MC = [[MK/2, MK/2], [W - MK/2, MK/2], [W - MK/2, H - MK/2], [MK/2, H - MK/2]];   // TL TR BR BL centres
 const QR = {x: 162, y: 1.5, s: 20};
+// marker search settings (other sheet designs, e.g. the Region X term-exam sheet, pass their own)
+const STD = {MK, R: (Math.max(W, H) - MK) / (Math.min(W, H) - MK), longC: Math.max(W, H) - MK};
 const GRID = {x0: 8, x1: 182, y0: 32, y1: 121};
 // items come in columns of 10 (1–10, 11–20, …); columns sit side by side, a second row of columns only when needed
 const CFG = [{rowP:4.6, bubD:3.6, bubP:4.7, numW:6.8, gap:4, hdr:3.6}, {rowP:3.95, bubD:3.25, bubP:4.15, numW:6.2, gap:3, hdr:3.4}, {rowP:3.6, bubD:3.0, bubP:3.85, numW:5.8, gap:2.4, hdr:3.2}];
@@ -86,7 +88,8 @@ function blobs(b, w, h){
 const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 // the four corner squares: big, solid, square blobs that make the largest sheet-shaped quadrilateral
-function findMarkers(G){
+function findMarkers(G, sp){
+  sp = sp || STD;
   const {w, h} = G; const b = binarize(G); const all = blobs(b, w, h);
   const minS = Math.max(4, Math.max(w, h) / 200), maxS = Math.max(w, h) / 10;
   const cand = all.filter(o => o.bw >= minS && o.bh >= minS && o.bw <= maxS && o.bh <= maxS && Math.max(o.bw, o.bh) / Math.min(o.bw, o.bh) <= 1.6 && o.a / (o.bw * o.bh) >= 0.72)
@@ -102,21 +105,23 @@ function findMarkers(G){
     if(area < w * h * 0.1) continue;
     const e = [dist(q[0], q[1]), dist(q[1], q[2]), dist(q[2], q[3]), dist(q[3], q[0])];
     const L1 = (e[0] + e[2]) / 2, L2 = (e[1] + e[3]) / 2, ratio = Math.max(L1, L2) / Math.min(L1, L2);
-    const R = Math.max(W - MK, H - MK) / Math.min(W - MK, H - MK); if(ratio < R * 0.8 || ratio > R * 1.25) continue;
+    const R = sp.R; if(ratio < R * 0.8 || ratio > R * 1.25) continue;
     if(Math.min(e[0], e[2]) / Math.max(e[0], e[2]) < 0.6 || Math.min(e[1], e[3]) / Math.max(e[1], e[3]) < 0.6) continue;
     // marker size should match the quad size (5 mm squares on a 191 mm wide frame)
-    const side = Math.sqrt(as.reduce((a, v) => a + v, 0) / 4); const expect = Math.max(L1, L2) * MK / (Math.max(W, H) - MK);
+    const side = Math.sqrt(as.reduce((a, v) => a + v, 0) / 4); const expect = Math.max(L1, L2) * sp.MK / sp.longC;
     if(side < expect * 0.45 || side > expect * 2.2) continue;
     const sc = area * (1 - Math.abs(ratio - R) * 0.5);
-    found.push({sc, q: q.map(o => ({x: o.x / G.k, y: o.y / G.k})), long01: e[0] + e[2] > e[1] + e[3]});
+    found.push({sc, q: q.map(o => ({x: o.x / G.k, y: o.y / G.k})), long01: e[0] + e[2] > e[1] + e[3], sp});
   }
   found.sort((a, b) => b.sc - a.sc);
   // drop near-duplicates, keep a few alternatives (e.g. both halves of an uncut page are in view)
-  const keep = []; found.forEach(f => { if(keep.length < 6 && !keep.some(k => k.q.every((p, i) => Math.hypot(p.x - f.q[i].x, p.y - f.q[i].y) < 4 / G.k))) keep.push(f); });
+  const keep = []; found.forEach(f => { if(keep.length < (sp.keep || 6) && !keep.some(k => k.q.every((p, i) => Math.hypot(p.x - f.q[i].x, p.y - f.q[i].y) < 4 / G.k))) keep.push(f); });
   if(!keep.length) return null; const best = keep[0]; best.alts = keep; return best;
 }
 // first candidate whose QR corner checks out → {best, H}
-function locate(G, best){ if(!best) return null; for(const b of (best.alts || [best])){ const o = orient(G, b); if(o) return {best: b, H: o.H, r: o.r}; } return null; }
+function locate(G, best, sp){ if(!best) return null; sp = sp || best.sp || STD;
+  if(sp.orient){ let top = null; for(const b of (best.alts || [best])){ const o = sp.orient(G, b, api); if(o && (!top || o.q > top.q)) top = {best: b, H: o.H, r: o.r, q: o.q}; } return top; }   // the best-fitting set of squares
+  for(const b of (best.alts || [best])){ const o = orient(G, b); if(o) return {best: b, H: o.H, r: o.r}; } return null; }
 // homography mapping 4 src points → 4 dst points
 function homography(src, dst){
   const A = [], bv = [];
@@ -155,7 +160,9 @@ function orient(G, best){
 function read(G, Hm, L){
   const c = L.cfg; const r = c.bubD * 0.3;
   const res = L.items.map(it => { if(!it.bub.length) return {no: it.no, line: true};
-    const wh = []; for(let x = it.bub[0].x - c.bubP / 2; x <= it.bub[it.bub.length - 1].x + c.bubP / 2; x += 0.7){ wh.push(meanAt(G, Hm, x, it.cy - c.rowP / 2 + 0.25, 0.3)); wh.push(meanAt(G, Hm, x, it.cy + c.rowP / 2 - 0.25, 0.3)); }
+    const wh = [];
+    if(it.vert){ for(let y = it.bub[0].y - c.rowP / 2; y <= it.bub[it.bub.length - 1].y + c.rowP / 2; y += 0.7){ wh.push(meanAt(G, Hm, it.bub[0].x - c.bubP / 2 + 0.25, y, 0.3)); wh.push(meanAt(G, Hm, it.bub[0].x + c.bubP / 2 - 0.25, y, 0.3)); } }
+    else for(let x = it.bub[0].x - c.bubP / 2; x <= it.bub[it.bub.length - 1].x + c.bubP / 2; x += 0.7){ wh.push(meanAt(G, Hm, x, it.cy - c.rowP / 2 + 0.25, 0.3)); wh.push(meanAt(G, Hm, x, it.cy + c.rowP / 2 - 0.25, 0.3)); }
     const white = Math.max(60, pct(wh, 0.8));
     const d = it.bub.map(b => Math.max(0, 1 - meanAt(G, Hm, b.x, b.y, r) / white));
     return {no: it.no, d, L: it.bub.map(b => b.L)}; });
@@ -181,7 +188,7 @@ function score(res, key){
     marks.push({no: x.no, ans: x.ans, key: k, ok}); });
   return {right, wrong, blank, multi, marks};
 }
-const api = {FMT, W, H, MK, MC, QR, GRID, layout, toGray, findMarkers, orient, locate, homography, proj, read, qrCrop, score};
+const api = {FMT, W, H, MK, MC, QR, GRID, STD, layout, meanAt, px, pct, toGray, findMarkers, orient, locate, homography, proj, read, qrCrop, score};
 root.M = root.M || {}; root.M.omr = api;
 if(typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

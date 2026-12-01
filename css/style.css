@@ -1905,3 +1905,27 @@ table.month tr.tagrow td.sticky-col{opacity:1}
 .att-outl{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:12px}
 .att-o{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:8px 10px;border-radius:12px;background:rgba(194,77,77,.07)}
 .att-o b{font-size:13px}.att-o .tiny{flex-basis:100%}
+/* v6.25 · Region X term-exam answer sheets (2 per landscape page), key, TOS, item analysis report */
+.rx-page{display:flex;align-items:center;justify-content:space-between;box-sizing:border-box;overflow:hidden;background:#fff}
+.rx-page.pb{break-after:page;page-break-after:always}
+.rx-half{flex:1;display:flex;justify-content:center;align-items:center;height:100%}
+.rx-cut{align-self:stretch;width:0;border-left:.25mm dashed #9a9a9a}
+.rx-sh{position:relative;flex:none;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:Arial,Helvetica,sans-serif;color:#000}
+.rx-sh img{position:absolute;inset:0;width:100%;height:100%}
+.rx-sh .rx-t{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;line-height:1.05;padding:0 1.2%;box-sizing:border-box;overflow:hidden}
+.rx-sh .rx-t.l{justify-content:flex-start;text-align:left;padding-left:1.6%}
+.rx-sh .rx-d{position:absolute;display:flex;align-items:center;justify-content:center;font-weight:700}
+.rx-sh .rx-f{position:absolute;border-radius:50%;background:#111}
+.rx-key{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px;margin-top:6px}
+.rx-k{display:flex;align-items:center;gap:3px}.rx-k i{font-style:normal;font-weight:800;width:24px;text-align:right;font-size:12px;color:var(--muted)}
+.rx-k button{width:26px;height:26px;border-radius:50%;border:1.5px solid rgba(127,127,127,.45);background:transparent;font-weight:800;font-size:11px;cursor:pointer;color:inherit}
+.rx-k button.on{background:var(--green);border-color:var(--green);color:#fff}
+.rd-t.rx-kt{width:auto;margin:8px auto}.rd-t.rx-kt td{padding:3px 10px;font-size:11pt}.rd-t.rx-kt td.n{font-weight:700;background:#f1f4f1}.rd-t.rx-kt td.k{font-weight:800;min-width:28px;text-align:center}
+.rd-t.rx-kd{font-size:8pt;margin-top:10px}
+.rd-t.rx-tos{font-size:8.5pt}.rd-t.rx-tos th.bl{font-size:7.5pt}.rd-t.rx-tos td.it{font-size:7.5pt;max-width:26mm}.rd-t.rx-tos tr.tot td{background:#eef2ee}
+.ia-rep .rd-t{font-size:8pt}.ia-rep .rd-t td,.ia-rep .rd-t th{padding:2px 4px}
+.ia-rep .ia-sum td{text-align:center}.ia-rep .ia-sum td span{display:block;font-size:7pt;color:#555}.ia-rep .ia-sum td b{font-size:10pt}
+.ia-rep .ia-3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}.ia-rep .ia-3 .rd-t{margin:0}
+.ia-rep .ia-find{font-size:8.5pt;margin:6px 0;line-height:1.35}
+.ia-rep .ia-it tr.low td{background:#fbe3e0}.ia-rep .ia-it td.k{font-weight:800}
+.ia-rep .ia-comp{margin-top:6px}

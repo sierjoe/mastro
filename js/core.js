@@ -12,7 +12,7 @@ const M = window.M = { views:{} };
 
 /* ---------------- constants ---------------- */
 M.KEY = 'mastro.v1';
-M.VERSION = {n:'6.24', date:'2026-11-27', label:'November 27, 2026'};
+M.VERSION = {n:'6.25', date:'2026-12-01', label:'December 1, 2026'};
 M.DEV = {name:'Jhon Joemar L. La Victoria', org:'Impalutao Integrated School'};
 M.RAW = ['English','Filipino','Science','Mathematics','TLE','Araling Panlipunan','Values Education','Music & Arts','PE & Health'];
 M.AREAS = ['English','Filipino','Science','Mathematics','TLE','Araling Panlipunan','Values Education','MAPEH'];
@@ -203,7 +203,7 @@ function defaultState(){
       checkItems: JSON.parse(JSON.stringify(M.CHECK_DEFAULT)),
       calendar: JSON.parse(JSON.stringify(M.CAL_DEFAULT)),
       myComments: [],
-      logos: {deped:'', school:''}
+      logos: {deped:'', division:'', school:''}
     },
     classes:[seed],
     activeClassId:seed.id,
@@ -223,7 +223,7 @@ function migrate(S){
   S.ecr = Array.isArray(S.ecr) ? S.ecr : [];
   S.bow = Array.isArray(S.bow) ? S.bow : [];
   S.asm = Array.isArray(S.asm) ? S.asm : [];
-  S.settings.logos = Object.assign({deped:'', school:''}, S.settings.logos||{});
+  S.settings.logos = Object.assign({deped:'', division:'', school:''}, S.settings.logos||{});
   S.ui = Object.assign({term:'1', subject:'GA', sex:'all', gradesTerm:'1', attTab:'seats', lfilter:'all'}, S.ui||{});
   S.classes.forEach(c => {
     c.grades = c.grades || {'1':{},'2':{},'3':{}};
@@ -661,7 +661,7 @@ document.addEventListener('click', e => {
   const tags = [...host.querySelectorAll('.new-tag')]; if(host.classList && host.classList.contains('new-tag')) tags.push(host);
   if(!tags.length) return; M.markSeen(tags.map(t => t.dataset.newid)); tags.forEach(t => t.remove());
 }, true);
-M.NAV_NEW = {assess:'nav-assess-ai', reading:'nav-reading-hub', gatepass:'nav-gatepass'};
+M.NAV_NEW = {assess:'rx-exam', reading:'nav-reading-hub', gatepass:'nav-gatepass'};
 M.NAV_GROUPS = {analytics:{label:'Analytics', icon:'analysis', newId:'nav-analytics'}, funds:{label:'Funds', icon:'wallet', newId:'nav-funds'}};
 
 /* ---------------- router ---------------- */
