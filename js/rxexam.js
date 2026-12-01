@@ -27,20 +27,28 @@ const shortC = (Math.hypot(MCpx[1][0] - MCpx[0][0], MCpx[1][1] - MCpx[0][1]) + M
 const longC = (Math.hypot(MCpx[3][0] - MCpx[0][0], MCpx[3][1] - MCpx[0][1]) + Math.hypot(MCpx[2][0] - MCpx[1][0], MCpx[2][1] - MCpx[1][1])) / 2;
 // ink of the empty template in a 24 × 34 grid (0–9): the photo must look like it (picks the right 4 squares when 2 sheets are in view)
 const GX = 24, GY = 34, GRID = '000000000000000000000000000000059586748640000000094000059531332330000480011001000000000011000120000023111111111143111100000014411111111111111100000000000000015311111100000010000000011111111100000010000000014411111100000010000000011111111100000010000000014211111100000010000000011111111100000010000000000000000000000020000000000000000000000000000000000000000000000001121022111122000000000001000020002000000000000001000020001000000000000001000020002000000000000001000020002000000000000001000010002000000000000001000020002000000000000002000020002000000000000001132022121000000000000002000020000000000000000003000030000000000000000003000030000000000000000002000020000000000000000002000020000000000000000003000030000000000000000003000030000000000000042002000020000000000150073000000000000000000270000000000000000000000000';
+// cells where learners shade (LRN grid, items) change from paper to paper: left out of the comparison
+const OVL = (c, r, R) => !((c + 1) * PW / GX <= R[0] || c * PW / GX >= R[2] || (r + 1) * PH / GY <= R[1] || r * PH / GY >= R[3]);
+const MASKW = Array.from({length: GX * GY}, (_, i) => { const c = i % GX, r = Math.floor(i / GX); return OVL(c, r, [485, 572, 1272, 1389]) || OVL(c, r, [560, 1480, 1830, 3120]) ? 0 : 1; });
+const MASKN = MASKW.reduce((a, w) => a + w, 0);
 function orientRx(G, best, A){
   const q = best.q; const top01 = !best.long01;            // portrait sheet: the top edge is a short edge
   const sets = top01 ? [[0,1,2,3],[2,3,0,1]] : [[1,2,3,0],[3,0,1,2]];
   const H0 = A.homography(MC, sets[0].map(i => [q[i].x * G.k, q[i].y * G.k])); const ws = [];
   for(let y = 300; y < 3000; y += 160) for(let x = 300; x < 2100; x += 160){ const [a, b] = A.proj(H0, u(x), u(y)); ws.push(A.px(G, a, b)); }
   ws.sort((a, b) => a - b); const white = Math.max(40, ws[Math.floor(ws.length * 0.85)] || 200); const DK = Math.min(170, white * 0.72);
-  const cw = PW / GX, ch = PH / GY; const tv = [...GRID].map(Number); const tm = tv.reduce((a, v) => a + v, 0) / tv.length;
+  const cw = PW / GX, ch = PH / GY; const tv = [...GRID].map(Number); const tm = MASKW.reduce((a, w, i) => a + w * tv[i], 0) / MASKN;
   const outs = sets.map(s => { const Hm = A.homography(MC, s.map(i => [q[i].x * G.k, q[i].y * G.k])); const pv = [];
-    for(let r = 0; r < GY; r++) for(let c = 0; c < GX; c++){ let d = 0; for(let yy = 0; yy < 4; yy++) for(let xx = 0; xx < 4; xx++){ const [a, b] = A.proj(Hm, u((c + (xx + 0.5) / 4) * cw), u((r + (yy + 0.5) / 4) * ch)); if(A.px(G, a, b) < DK) d++; } pv.push(d / 16); }
-    const pm = pv.reduce((a, v) => a + v, 0) / pv.length; let sxy = 0, sxx = 0, syy = 0; pv.forEach((v, i) => { const x = tv[i] - tm, y = v - pm; sxy += x * y; sxx += x * x; syy += y * y; });
+    // ink is judged against the paper brightness around each cell (shadows and uneven light make white paper grey)
+    const SM = []; for(let r = 0; r < GY; r++) for(let c = 0; c < GX; c++){ const v = []; for(let yy = 0; yy < 4; yy++) for(let xx = 0; xx < 4; xx++){ const [a, b] = A.proj(Hm, u((c + (xx + 0.5) / 4) * cw), u((r + (yy + 0.5) / 4) * ch)); v.push(A.px(G, a, b)); } SM.push(v); }
+    const P90 = SM.map(v => [...v].sort((a, b) => a - b)[13]);
+    for(let r = 0; r < GY; r++) for(let c = 0; c < GX; c++){ let lw = 0; for(let dr = -1; dr <= 1; dr++) for(let dc = -1; dc <= 1; dc++){ const rr = r + dr, cc = c + dc; if(rr >= 0 && rr < GY && cc >= 0 && cc < GX) lw = Math.max(lw, P90[rr * GX + cc]); }
+      const th = Math.min(DK * 1.15, lw * 0.72); pv.push(SM[r * GX + c].filter(x => x < th).length / 16); }
+    const pm = MASKW.reduce((a, w, i) => a + w * pv[i], 0) / MASKN; let sxy = 0, sxx = 0, syy = 0; pv.forEach((v, i) => { if(!MASKW[i]) return; const x = tv[i] - tm, y = v - pm; sxy += x * y; sxx += x * x; syy += y * y; });
     return {H: Hm, q: sxy / Math.sqrt((sxx * syy) || 1)}; }).sort((a, b) => b.q - a.q);
-  const o = outs[0]; o.r = o.q; return o.q >= 0.35 ? o : null;
+  const o = outs[0]; o.r = o.q; return o.q >= 0.3 ? o : null;
 }
-const spec = {MK: u(69), R: longC / shortC, longC: u(longC), orient: orientRx, keep: 40};
+const spec = {MK: u(69), R: longC / shortC, longC: u(longC), orient: orientRx, keep: 40, cand: 40, minFill: 0.6, aRatio: 2};
 function layout(n){
   n = Math.max(1, Math.min(MAXN, +n || MAXN));
   const items = IT.slice(0, n).map((r, i) => ({no: i + 1, fmt: 'abcd', x: u(r[1]), y: u(r[0]), cy: u(r[0]), bub: ['A','B','C','D'].map((L, k) => ({L, x: u(r[k + 1]), y: u(r[0])}))}));
@@ -87,8 +95,11 @@ function sheetHtml(w, sh, Hmm, shade){
     ${txt(BOX.name, w.name, w.name && w.name.length > 34 ? 0.0128 : 0.0152, 'l')}${txt(BOX.section, w.section, w.section && w.section.length > 14 ? 0.0115 : 0.0145)}
     ${digits}${fills}${txt(BOX.school, w.school, 0.0155)}${txt(BOX.grade, w.grade, 0.0155)}${txt(BOX.subject, w.subject, 0.0155)}</div>`;
 }
-async function pagesHtml(sh, people, paper, shade){
-  const P = PAPERS[paper] || PAPERS.a4; const mg = 0.3 * 25.4; const ih = P.h - 2 * mg - 0.6, iw = P.w - 2 * mg - 0.6;
+async function pagesHtml(sh, people, paper, shade, per){
+  const P = PAPERS[paper] || PAPERS.a4; const mg = 0.3 * 25.4;
+  if(per === 1){ const iw = P.h - 2 * mg - 0.6, ih = P.w - 2 * mg - 0.6; const H = Math.min(ih, iw * PH / PW);   // one sheet on a whole portrait page
+    return people.map((w, i) => `<div class="rx-page one${i < people.length - 1 ? ' pb' : ''}" style="width:${iw.toFixed(2)}mm;height:${ih.toFixed(2)}mm"><div class="rx-half">${sheetHtml(w, sh, H, shade)}</div></div>`).join(''); }
+  const ih = P.h - 2 * mg - 0.6, iw = P.w - 2 * mg - 0.6;
   const H = Math.min(ih, (iw / 2 - 1) * PH / PW);
   const pages = []; for(let i = 0; i < people.length; i += 2) pages.push(people.slice(i, i + 2));
   return pages.map((pg, i) => `<div class="rx-page${i < pages.length - 1 ? ' pb' : ''}" style="width:${iw.toFixed(2)}mm;height:${ih.toFixed(2)}mm">
@@ -96,7 +107,7 @@ async function pagesHtml(sh, people, paper, shade){
 }
 const loadImg = (src) => new Promise(r => { const im = new Image(); im.onload = im.onerror = () => r(im); im.src = src; });
 
-const pui = {src: '', mode: 'class', paper: 'a4', shade: true, blanks: 0, copies: 10, skipOut: true};
+const pui = {src: '', mode: 'class', paper: 'a4', shade: true, blanks: 0, copies: 10, skipOut: true, per: 2, each: 1};
 async function printDialog(sh){
   const a = sync(sh); const SRC = M.asSources(); if(!SRC.find(s => s.id === pui.src)) pui.src = (SRC.find(s => String((s.E && s.E.grade) || (s.c && s.c.grade)) === String(a.grade)) || SRC[0] || {}).id || '';
   let roster = []; const picked = new Set();
@@ -107,36 +118,45 @@ async function printDialog(sh){
     <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:10px;align-items:flex-end">
       <div class="seg" id="rpMode">${[['class','Whole section'],['some','Selected learners'],['blank','Blank copies']].map(([k, l]) => `<button data-m="${k}" class="${k === pui.mode ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="seg" id="rpPaper">${Object.entries(PAPERS).map(([k, p]) => `<button data-p="${k}" class="${k === pui.paper ? 'on' : ''}">${p.label}</button>`).join('')}</div></div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:10px;align-items:center">
+      <span class="small muted">Layout</span><div class="seg" id="rpPer">${[[2,'2 per page (half size)'],[1,'1 per page (full size)']].map(([k, l]) => `<button data-n="${k}" class="${k === pui.per ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <span class="small muted">Copies per learner</span><div class="seg" id="rpEach">${[1, 2].map(k => `<button data-n="${k}" class="${k === pui.each ? 'on' : ''}">${k}</button>`).join('')}</div></div>
     <div id="rpBody" style="margin-top:10px"></div>
     <label class="row small" style="gap:6px;margin-top:10px;cursor:pointer"><input type="checkbox" id="rpShade" ${pui.shade ? 'checked' : ''}> Shade each learner's LRN bubbles (the phone reads the LRN to know whose paper it is)</label>
     <div class="small" id="rpInfo" style="margin-top:10px"></div>
-    <div class="tiny muted" style="margin-top:6px">Printed on each copy: name, section, LRN, School ID <b>${esc(S.schoolId || '')}</b>, grade level and subject <b>${esc(a.subject)}</b>. In the print window choose the same paper, <b>landscape</b>, scale <b>100%</b>; cut along the dashed line.</div>
+    <div class="tiny muted" style="margin-top:6px">Printed on each copy: name, section, LRN, School ID <b>${esc(S.schoolId || '')}</b>, grade level and subject <b>${esc(a.subject)}</b>. In the print window choose the same paper, scale <b>100%</b> (landscape for 2 per page, portrait for 1 per page); cut along the dashed line.</div>
     <div class="row" style="margin-top:14px"><button class="btn sm" id="rpLrn">✎ LRNs of this section</button><span class="spacer"></span><button class="btn" id="rpX">Cancel</button><button class="btn primary" id="rpGo">${ico('print')} Print</button></div>`, async b => {
     const src = () => SRC.find(s => s.id === $('#rpSrc', b).value);
     const gradeOf = (s) => String((s && ((s.E && s.E.grade) || (s.c && s.c.grade))) || a.grade || '');
     const people = () => { const s = src(); const sec = s ? s.section : ''; const base = {school: String(S.schoolId || ''), grade: gradeOf(s) ? 'Grade ' + gradeOf(s) : '', subject: a.subject};
       if(pui.mode === 'blank') return Array.from({length: Math.max(1, Math.min(200, pui.copies))}, () => Object.assign({name: '', section: '', lrn: ''}, base));
       const L = pui.mode === 'some' ? roster.filter(x => picked.has(x.name)) : roster.filter(x => !(pui.skipOut && (x.out || (x.tag && M.ecrTagOut && M.ecrTagOut(x.tag)))));
-      return [...L.map(x => Object.assign({name: x.name, section: sec, lrn: lrnOf(x.name, sec)}, base)), ...Array.from({length: pui.blanks}, () => Object.assign({name: '', section: sec, lrn: ''}, base))]; };
+      return [...L.flatMap(x => Array.from({length: pui.each}, () => Object.assign({name: x.name, section: sec, lrn: lrnOf(x.name, sec)}, base))), ...Array.from({length: pui.blanks}, () => Object.assign({name: '', section: sec, lrn: ''}, base))]; };
     const info = () => { const P = people(); const noL = P.filter(p => p.name && !/^\d{12}$/.test(p.lrn)).length;
-      $('#rpInfo', b).innerHTML = `<b>${P.length}</b> answer sheet(s) on <b>${Math.ceil(P.length / 2)}</b> page(s) of ${PAPERS[pui.paper].label}.${noL ? ` <span class="low">${noL} learner(s) have no LRN yet</span> — tap <b>✎ LRNs of this section</b> (type them or import the SF1), or they will be asked for by name when scanned.` : ''}`; };
+      $('#rpInfo', b).innerHTML = `<b>${P.length}</b> answer sheet(s) on <b>${pui.per === 1 ? P.length : Math.ceil(P.length / 2)}</b> page(s) of ${PAPERS[pui.paper].label}${pui.per === 1 ? ' (portrait, full size)' : ''}${pui.per === 2 && pui.each === 2 ? ' — each learner gets a whole page (both halves)' : ''}.${noL ? ` <span class="low">${noL} learner(s) have no LRN yet</span> — tap <b>✎ LRNs of this section</b> (type them or import the SF1), or they will be asked for by name when scanned.` : ''}`; };
     const body = () => { if(pui.mode === 'blank'){ $('#rpBody', b).innerHTML = `<label class="field">Number of blank copies<input class="input" id="rpCp" inputmode="numeric" value="${pui.copies}" style="max-width:120px"></label>`; $('#rpCp', b).oninput = e => { pui.copies = parseInt(e.target.value) || 1; info(); }; return info(); }
       if(!roster.length){ $('#rpBody', b).innerHTML = '<div class="empty small">No learners in this section.</div>'; return info(); }
       if(pui.mode === 'class'){ $('#rpBody', b).innerHTML = `<div class="small">${roster.length} learner(s).</div>
           <label class="row small" style="gap:6px;margin-top:6px;cursor:pointer"><input type="checkbox" id="rpSk" ${pui.skipOut ? 'checked' : ''}> Skip learners tagged NLP / T/O / Dropped Out</label>
           <label class="row small" style="gap:6px;margin-top:6px;align-items:center">Add <input class="input" id="rpBl" inputmode="numeric" value="${pui.blanks}" style="width:56px;padding:4px 8px"> spare sheet(s) with the section filled in</label>`;
         $('#rpSk', b).onchange = e => { pui.skipOut = e.target.checked; info(); }; $('#rpBl', b).oninput = e => { pui.blanks = Math.max(0, Math.min(60, parseInt(e.target.value) || 0)); info(); }; return info(); }
-      $('#rpBody', b).innerHTML = `<div class="as-pick">${roster.map(x => `<label class="as-pick-r"><input type="checkbox" data-n="${esc(x.name)}" ${picked.has(x.name) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('')}</div>`;
-      $$('[data-n]', b).forEach(x => x.onchange = () => { if(x.checked) picked.add(x.dataset.n); else picked.delete(x.dataset.n); info(); }); info(); };
+      $('#rpBody', b).innerHTML = `<div class="row" style="gap:8px"><input class="input" id="rpQ" placeholder="Find a learner…" style="flex:1"><button class="btn sm" id="rpNone">Clear</button></div>
+        <div class="as-pick">${roster.map(x => `<label class="as-pick-r"><input type="checkbox" data-n="${esc(x.name)}" ${picked.has(x.name) ? 'checked' : ''}> ${esc(x.name)}${/^\d{12}$/.test(lrnOf(x.name, src() ? src().section : '')) ? '' : ' <span class="tiny low">no LRN</span>'}</label>`).join('')}</div>
+        <div class="tiny muted" style="margin-top:6px">Tick one learner to print only his or her sheet. For a whole page for one learner choose <b>1 per page</b>, or <b>2 per page</b> with <b>2 copies</b>.</div>`;
+      $$('[data-n]', b).forEach(x => x.onchange = () => { if(x.checked) picked.add(x.dataset.n); else picked.delete(x.dataset.n); info(); });
+      $('#rpQ', b).oninput = e => { const q = e.target.value.trim().toLowerCase(); $$('.as-pick-r', b).forEach(r => r.style.display = !q || r.textContent.toLowerCase().includes(q) ? '' : 'none'); };
+      $('#rpNone', b).onclick = () => { picked.clear(); body(); }; info(); };
     const load = async () => { const s = src(); pui.src = s ? s.id : ''; roster = s ? M.asSortRoster(await M.asRosterOf(s)) : []; picked.clear(); body(); };
     $('#rpMode', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; pui.mode = x.dataset.m; $$('#rpMode button', b).forEach(y => y.classList.toggle('on', y === x)); body(); };
     $('#rpPaper', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; pui.paper = x.dataset.p; $$('#rpPaper button', b).forEach(y => y.classList.toggle('on', y === x)); info(); };
     $('#rpShade', b).onchange = e => { pui.shade = e.target.checked; };
+    $('#rpPer', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; pui.per = +x.dataset.n; $$('#rpPer button', b).forEach(y => y.classList.toggle('on', y === x)); info(); };
+    $('#rpEach', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; pui.each = +x.dataset.n; $$('#rpEach button', b).forEach(y => y.classList.toggle('on', y === x)); info(); };
     $('#rpSrc', b).onchange = load; $('#rpX', b).onclick = M.closeModal;
     $('#rpLrn', b).onclick = () => { const s = src(); if(!s) return; lrnEditor(s, roster, () => printDialog(sh)); };
     $('#rpGo', b).onclick = async () => { const P = people(); if(!P.length) return M.toast('No answer sheets to print');
-      const html = await pagesHtml(sh, P, pui.paper, pui.shade); await loadImg(IMG); M.closeModal(); M.save();
-      const pp = PAPERS[pui.paper]; M.doPrint(html, `@page{size:${pp.w}mm ${pp.h}mm}`, {noFit: true, safe: false, margin: 0.3}); };
+      const html = await pagesHtml(sh, P, pui.paper, pui.shade, pui.per); await loadImg(IMG); M.closeModal(); M.save();
+      const pp = PAPERS[pui.paper]; M.doPrint(html, pui.per === 1 ? `@page{size:${pp.h}mm ${pp.w}mm}` : `@page{size:${pp.w}mm ${pp.h}mm}`, {noFit: true, safe: false, margin: 0.3}); };
     await load();
   }, true);
 }
@@ -173,7 +193,11 @@ function keyFromParas(paras){
 async function readExam(sh, file){
   const X = await M.extractText(file); const paras = X.paras || [];
   const ki = paras.findIndex(t => /^\s*(answer\s*key|key\s*(to|of)\s*correction)/i.test(String(t)));
-  const items = M.splitItems(ki > 0 ? paras.slice(0, ki) : paras).slice(0, MAXN);
+  // keep the exam's own numbering: a list numbered 1., 2., … inside a passage (e.g. "Statement 1–4") is passage text, not new items
+  const items = []; M.splitItems(ki > 0 ? paras.slice(0, ki) : paras).forEach(it => { const last = items[items.length - 1];
+    if(!last || it.orig === last.orig + 1) items.push(it);
+    else last.text += ` [${it.orig}] ${it.text}${it.opts.length ? ' ' + it.opts.join(' | ') : ''}`; });
+  items.splice(MAXN); items.forEach((it, i) => it.no = i + 1);
   if(!items.length) throw new Error('No numbered items were found. Each question should start with its number (1. or 1)).');
   const a = sh.rx;
   a.paper = {name: file.name, items: items.map(it => ({no: it.no, orig: it.orig, text: (it.text + (it.opts.length ? ' — ' + it.opts.map((o, k) => 'ABCDE'[k] + '. ' + o).join(' | ') : '')).slice(0, 900), part: it.part})), map: null, bloom: {}};

@@ -124,9 +124,9 @@ async function scanner(sheet0){
       g.strokeStyle = ok ? '#2bd47d' : '#f5c242'; g.lineWidth = 4; g.beginPath(); q.forEach((p, i) => i ? g.lineTo(ox + p.x * k, oy + p.y * k) : g.moveTo(ox + p.x * k, oy + p.y * k)); g.closePath(); g.stroke(); };
     const tick = (t) => { raf = requestAnimationFrame(tick); if(paused || busy || t - last < 160 || v.readyState < 2 || !v.videoWidth) return; last = t;
       const w = v.videoWidth, h = v.videoHeight; cv.width = w; cv.height = h; cx.drawImage(v, 0, 0, w, h);
-      const img = cx.getImageData(0, 0, w, h); const g0 = O().toGray(img.data, w, h, 1000); let best = O().findMarkers(g0); if(!best && rxOn()) best = O().findMarkers(g0, M.RX.spec);
+      const img = cx.getImageData(0, 0, w, h); const g0 = O().toGray(img.data, w, h, 1000); let best = sheet0 && sheet0.rx ? (O().findMarkers(g0, M.RX.spec) || O().findMarkers(g0)) : O().findMarkers(g0); if(!best && rxOn()) best = O().findMarkers(g0, M.RX.spec);
       if(!best){ stable = 0; prevQ = null; drawQuad(null);
-        if(idle === 25) out.innerHTML = `Looking for the <b>4 black squares</b>… Keep the whole sheet on screen, flat, with no shadow on the corners. Still nothing? Tap <b>📸 Take photo</b>.`;
+        if(idle === 25) out.innerHTML = `Looking for the <b>4 black squares</b>… ${sheet0 && sheet0.rx ? 'Cut the page in half first — one answer sheet at a time. ' : ''}Keep the whole sheet on screen, flat, with no shadow on the corners. Still nothing? Tap <b>📸 Take photo</b>.`;
         if(++idle % 4 === 0){ const k = Math.min(1, 900 / Math.max(w, h)), sw = Math.round(w * k), shh = Math.round(h * k); const c2 = document.createElement('canvas'); c2.width = sw; c2.height = shh; const x2 = c2.getContext('2d'); x2.drawImage(v, 0, 0, sw, shh);
           const r = jsQR(x2.getImageData(0, 0, sw, shh).data, sw, shh, {inversionAttempts: 'dontInvert'});
           if(r && r.data.startsWith('MX1|')){ const c = takeChunk(r.data); if(c && c.obj && c.type === 'K'){ importSheets(c.obj.sheets || []); out.innerHTML = `✅ Answer key received: <b>${esc((c.obj.sheets || []).map(x => x.title).join(', '))}</b>. Now scan the papers.`; }
@@ -169,7 +169,7 @@ async function scanner(sheet0){
       const url = URL.createObjectURL(f), im = new Image();
       im.onload = () => { URL.revokeObjectURL(url); const k = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
         cv.width = w; cv.height = h; cx.drawImage(im, 0, 0, w, h); const img = cx.getImageData(0, 0, w, h);
-        const g1 = O().toGray(img.data, w, h, 1000); let best = O().findMarkers(g1); if(!best && rxOn()) best = O().findMarkers(g1, M.RX.spec);
+        const g1 = O().toGray(img.data, w, h, 1000); let best = sheet0 && sheet0.rx ? (O().findMarkers(g1, M.RX.spec) || O().findMarkers(g1)) : O().findMarkers(g1); if(!best && rxOn()) best = O().findMarkers(g1, M.RX.spec);
         if(!best){ out.innerHTML = '<span class="low">Could not find the 4 black squares in that photo.</span> Take it from straight above, whole sheet in the picture, no shadow on the corners.'; return; }
         busy = true; try { grade(img, w, h, best); } catch(er){ console.error(er); out.innerHTML = '<span class="low">Could not read that photo — try again.</span>'; } busy = false; };
       im.onerror = () => { URL.revokeObjectURL(url); out.innerHTML = '<span class="low">Could not open that photo.</span>'; }; im.src = url; };
