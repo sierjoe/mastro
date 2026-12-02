@@ -116,12 +116,16 @@ async function pagesHtml(sh, people, paper, shade, per){
 const loadImg = (src) => new Promise(r => { const im = new Image(); im.onload = im.onerror = () => r(im); im.src = src; });
 
 const pui = {src: '', mode: 'class', paper: 'a4', shade: true, blanks: 0, copies: 10, skipOut: true, per: 'pair', each: 1};
-async function printDialog(sh){
+// pre = {sec, names}: open on that section with those learners ticked (learners below 75%)
+async function printDialog(sh, pre){
   const a = sync(sh); const SRC = M.asSources(); if(!SRC.find(s => s.id === pui.src)) pui.src = (SRC.find(s => String((s.E && s.E.grade) || (s.c && s.c.grade)) === String(a.grade)) || SRC[0] || {}).id || '';
-  let roster = []; const picked = new Set();
+  const secK = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if(pre){ const want = secK(pre.sec); const hit = SRC.find(s => s.c && secK(s.section) === want) || SRC.find(s => secK(s.section) === want) || SRC.find(s => want && (want.endsWith(secK(s.section).replace(/^GRADE\d+/, '')) || secK(s.section).endsWith(want)));
+    if(hit) pui.src = hit.id; pui.mode = 'some'; pui.per = 'pair'; }
+  let roster = []; const picked = new Set(); let preDone = false;
   const S = M.S.settings;
   M.modal('Print · Region X answer sheets', `
-    <div class="small muted" style="margin-top:0"><b>${esc(sh.title)}</b> · regional 50-item answer sheet · <b>2 per page</b> (landscape) · ${nOf(sh)} item(s) checked</div>
+    <div class="small muted" style="margin-top:0"><b>${esc(sh.title)}</b> · regional 50-item answer sheet · ${nOf(sh)} item(s) checked${pre ? ` · <b>reprint for ${pre.names.length} learner(s) below 75%</b>` : ""}</div>
     <label class="field" style="margin-top:12px">Section you are printing for<select class="input" id="rpSrc">${SRC.map(s => `<option value="${s.id}" ${s.id === pui.src ? 'selected' : ''}>${esc(s.label)}</option>`).join('') || '<option value="">No classes yet</option>'}</select></label>
     <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:10px;align-items:flex-end">
       <div class="seg" id="rpMode">${[['class','Whole section'],['some','Selected learners'],['blank','Blank copies']].map(([k, l]) => `<button data-m="${k}" class="${k === pui.mode ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -154,7 +158,9 @@ async function printDialog(sh){
       $$('[data-n]', b).forEach(x => x.onchange = () => { if(x.checked) picked.add(x.dataset.n); else picked.delete(x.dataset.n); info(); });
       $('#rpQ', b).oninput = e => { const q = e.target.value.trim().toLowerCase(); $$('.as-pick-r', b).forEach(r => r.style.display = !q || r.textContent.toLowerCase().includes(q) ? '' : 'none'); };
       $('#rpNone', b).onclick = () => { picked.clear(); body(); }; info(); };
-    const load = async () => { const s = src(); pui.src = s ? s.id : ''; roster = s ? M.asSortRoster(await M.asRosterOf(s)) : []; picked.clear(); body(); };
+    const load = async () => { const s = src(); pui.src = s ? s.id : ''; roster = s ? M.asSortRoster(await M.asRosterOf(s)) : []; picked.clear();
+      if(pre && !preDone){ preDone = true; pre.names.forEach(n => { const f = fold(n); const x = roster.find(r => fold(r.name) === f) || roster.find(r => { const m = M.nameMatch(n, r.name); return m.last >= 0.9 && m.first >= 0.85; }); if(x) picked.add(x.name); }); }
+      body(); };
     $('#rpMode', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; pui.mode = x.dataset.m; $$('#rpMode button', b).forEach(y => y.classList.toggle('on', y === x)); body(); };
     $('#rpPaper', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; pui.paper = x.dataset.p; $$('#rpPaper button', b).forEach(y => y.classList.toggle('on', y === x)); info(); };
     $('#rpShade', b).onchange = e => { pui.shade = e.target.checked; };
@@ -169,6 +175,27 @@ async function printDialog(sh){
   }, true);
 }
 M.rxPrint = printDialog;
+
+/* ---------- learners below 75% after the scores are checked / uploaded: list + reprint their answer sheets ---------- */
+M.rxBelow = function(sh, sec, list){ const max = M.asTotal(sh);
+  const low = list.filter(r => (r.score / (r.max || max)) < 0.75).sort((x, y) => x.score - y.score || x.name.localeCompare(y.name));
+  const need = Math.ceil(max * 0.75);
+  M.modal(`Below 75% · ${sec}`, `<p class="small muted" style="margin-top:0"><b>${esc(sh.title)}</b> · ${list.length} paper(s) · passing mark 75% = <b>${need}</b> of ${max}</p>
+    ${low.length ? `<div class="table-wrap" style="max-height:48vh"><table><thead><tr><th><input type="checkbox" id="blAll" checked></th><th>#</th><th>Learner</th><th class="num">Score</th><th class="num">%</th><th class="num">Short by</th></tr></thead><tbody>
+      ${low.map((r, i) => `<tr><td><input type="checkbox" data-bl="${i}" checked></td><td class="muted">${i + 1}</td><td>${esc(r.name)}</td><td class="num"><b>${r.score}</b> / ${r.max || max}</td><td class="num low">${Math.round(r.score / (r.max || max) * 100)}%</td><td class="num">${need - r.score}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty small">Everyone in this section reached 75%. 🎉</div>'}
+    <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><span class="small muted" id="blN"></span><span class="spacer"></span>${low.length ? `<button class="btn" id="blP">${ico('print')} Print this list</button><button class="btn primary" id="blGo">${ico('print')} Print answer sheets (Region + MASTRO)</button>` : ''}<button class="btn" id="blX">Close</button></div>`, b => {
+    const ticked = () => $$('[data-bl]', b).filter(x => x.checked).map(x => low[+x.dataset.bl]);
+    const cnt = () => { if($('#blN', b)) $('#blN', b).textContent = low.length ? `${low.length} below 75% · ${ticked().length} ticked` : ''; }; cnt();
+    $$('[data-bl]', b).forEach(x => x.onchange = cnt); if($('#blAll', b)) $('#blAll', b).onchange = e => { $$('[data-bl]', b).forEach(x => x.checked = e.target.checked); cnt(); };
+    $('#blX', b).onclick = M.closeModal;
+    if($('#blGo', b)) $('#blGo', b).onclick = () => { const L = ticked(); if(!L.length) return M.toast('Tick at least one learner'); M.closeModal(); setTimeout(() => printDialog(sh, {sec, names: L.map(r => r.name)}), 60); };
+    if($('#blP', b)) $('#blP', b).onclick = () => { const L = ticked(); M.doPrint(`<div class="rdp">${M.printHeader('LEARNERS BELOW 75% · TERM EXAMINATION')}
+      <table class="rd-info"><tr><td>Examination</td><td><b>${esc(sh.title)}</b></td><td>Section</td><td><b>${esc(sec)}</b></td></tr><tr><td>Passing mark</td><td><b>${need} of ${max} (75%)</b></td><td>Below 75%</td><td><b>${L.length} of ${list.length}</b></td></tr></table>
+      <table class="rd-t"><thead><tr><th>No.</th><th class="l">Name of learner</th><th>Score</th><th>%</th><th>Short by</th><th class="l">Remarks</th></tr></thead><tbody>${L.map((r, i) => `<tr><td>${i + 1}</td><td class="l">${esc(r.name)}</td><td>${r.score} / ${r.max || max}</td><td>${Math.round(r.score / (r.max || max) * 100)}%</td><td>${need - r.score}</td><td></td></tr>`).join('')}</tbody></table>${sign()}</div>`, M.pageCss('A4')); };
+  }, true);
+  M.onModalClose = () => M.route();
+};
 
 /* ---------- LRN editor for one section (type, paste, or import the SF1) ---------- */
 function lrnEditor(src, roster, back){

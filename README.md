@@ -20,6 +20,9 @@ Offline forms, documents and class management for the class adviser
 - **Printouts**: SF9 in A4 or A5 (portrait or landscape) with DepEd and school seals (upload them in Settings).
 - **Repository** and **Settings** (backup/restore).
 
+### New in v6.30
+- **Term exam: learners below 75%.** After you upload a regional term exam's scores to the ECR, MASTRO lists the section's learners who scored below 75% (below 38 of 50), lowest first, with how many points short each one is. The list also opens from 📊 Scores → ⚠ Below 75%. You can print the list, or tick learners and tap **Print answer sheets (Region + MASTRO)**: the print window opens with that section and those learners already selected.
+
 ### New in v6.29
 - Lacking-requirement slips: **4, 6 or 8 per page** (8 is the default). Each activity is named by the **title you gave it in the ECR** (Work on ECR → Titles), e.g. "WW 3 · Nominalization (verb to Nouns)", on the slips, in the list and on the make-up activities.
 

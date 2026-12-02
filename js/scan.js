@@ -243,7 +243,7 @@ function report(sh){
         <div class="table-wrap" style="max-height:50vh"><table><thead><tr><th>#</th><th>Learner</th><th class="num">Score</th><th class="num">%</th><th></th></tr></thead><tbody>
           ${L.map((r, i) => `<tr><td class="muted">${i + 1}</td><td>${esc(r.name)}</td><td class="num"><b>${r.score}</b> / ${r.max}</td><td class="num">${Math.round(r.score / (r.max || max) * 100)}${r.ecr ? ` <span class="tiny" title="Uploaded to the ECR · Term ${r.ecr.term} · ${r.ecr.comp.toUpperCase()}" style="color:var(--green)">✓ ECR</span>` : ''}</td><td><button class="icon-btn" data-del="${r.id}" title="Delete this score">✕</button></td></tr>`).join('')}
         </tbody></table></div>
-        <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn primary" id="rpE">⬆ Upload scores to ECR</button><button class="btn" id="rpX">${ico('download')} Download Excel</button><button class="btn" id="rpP">${ico('print')} Print</button><button class="btn" id="rpI">🔎 Item analysis</button>
+        <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn primary" id="rpE">⬆ Upload scores to ECR</button><button class="btn" id="rpX">${ico('download')} Download Excel</button><button class="btn" id="rpP">${ico('print')} Print</button><button class="btn" id="rpI">🔎 Item analysis</button>${sh.rx ? `<button class="btn" id="rpB">⚠ Below 75% (${L.filter(r => r.score / (r.max || max) < 0.75).length})</button>` : ''}
           ${isPhone() ? `<button class="btn" id="rpSend">📤 Send to MacBook</button>` : ''}<span class="spacer"></span><button class="btn" id="rpC">Close</button></div>`;
       $('#rpSec', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; sel = x.dataset.s; draw(); };
       $$('[data-del]', b).forEach(x => x.onclick = () => { if(!confirm('Delete this score?')) return; M.S.scans = scans().filter(r => r.id !== x.dataset.del); M.save(); draw(); });
@@ -251,6 +251,7 @@ function report(sh){
       $('#rpE', b).onclick = () => { M.closeModal(); setTimeout(() => toEcr(sh, sel, G[sel]), 60); }; $('#rpP', b).onclick = () => printReport(sh, sel, L, st);
       if($('#rpSend', b)) $('#rpSend', b).onclick = () => sendScores(sh);
       $('#rpI', b).onclick = () => { M.closeModal(); setTimeout(() => M.itemAnalysis(sh), 60); };
+      if($('#rpB', b)) $('#rpB', b).onclick = () => { M.closeModal(); setTimeout(() => M.rxBelow(sh, sel, L), 60); };
       $('#rpC', b).onclick = M.closeModal; };
     draw();
   }, true);
@@ -302,7 +303,8 @@ async function toEcr(sh, sec, list){
       try { M.ecrPutScores(E, u.term, u.comp, sc, $('#teH', b).checked ? M.asTotal(sh) : null); }
       catch(e){ alert(e.message); return; }
       list.forEach(r => { if(map[r.id]) { r.ecr = {id: E.id, term: u.term, comp: u.comp, at: Date.now()}; } }); M.save();
-      M.closeModal(); M.toast(`✓ ${n} score(s) uploaded to ${E.title} · Term ${u.term} · ${u.comp.toUpperCase()}`); };
+      M.closeModal(); M.toast(`✓ ${n} score(s) uploaded to ${E.title} · Term ${u.term} · ${u.comp.toUpperCase()}`);
+      if(sh.rx && M.rxBelow) setTimeout(() => M.rxBelow(sh, sec, list), 400); };
     await load();
   }, true);
 }
