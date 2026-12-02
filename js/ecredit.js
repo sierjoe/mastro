@@ -238,6 +238,11 @@ M.ecrPutScores = function(E, term, comp, scores, hps){
 };
 M.ecrGetScore = (E, term, comp, slot) => { const T = E.model && E.model.terms[term]; if(!T) return null; const {k, j} = M.ecrCompSlot(T, comp); const r = T.scores[slot[0]] && T.scores[slot[0]][+slot.slice(1)]; return r ? r[k][j] : null; };
 
+// one learner's score in one column, with an optional note on that cell (requirement codes)
+M.ecrSetCell = function(E, term, k, j, slot, v, note){ const T = E.model && E.model.terms[term]; if(!T) throw new Error('This ECR has no Term ' + term + ' sheet.');
+  const sx = slot[0], i = +slot.slice(1); const r = T.scores[sx] && T.scores[sx][i]; if(!r) throw new Error('Learner row not found.'); r[k][j] = v;
+  T.notes = T.notes || {}; const key = `${slot}|${k}|${j}`; if(note) T.notes[key] = note; else if(note === '') delete T.notes[key];
+  commit(E); clearTimeout(commit.t); M.save(); };
 M.ecrEditor = async function(body, E, tab){
   body.innerHTML = '<div class="card"><div class="empty">Opening the ECR…</div></div>';
   let model;
@@ -311,7 +316,8 @@ function termTab(eb, E, model, t, ui, mark){
   const nk = (sx, i, k, j) => `${sx}${i}|${k}|${j}`;
   // scores at or below 75% of the highest possible score show in red
   const lowSc = (v, h) => isNum(v) && isNum(h) && h > 0 && v <= 0.75 * h;
-  const cellTd = (sx, i, k, j, v) => { const n = T.notes[nk(sx,i,k,j)]; return `<td class="${n?'noted':''}" ${n?`title="${esc(n)}"`:''}><input class="sc ${lowSc(v, T.hps[k][j]) ? 'lowsc' : ''}" data-sx="${sx}" data-i="${i}" data-k="${k}" data-j="${j}" value="${f0(v)}" inputmode="decimal"></td>`; };
+  const nCls = (n) => !n ? '' : /^late submission/i.test(n) ? 'noted n-late' : /^special consideration/i.test(n) ? 'noted n-sc' : 'noted';
+  const cellTd = (sx, i, k, j, v) => { const n = T.notes[nk(sx,i,k,j)]; return `<td class="${nCls(n)}" ${n?`title="${esc(n)}"`:''}><input class="sc ${lowSc(v, T.hps[k][j]) ? 'lowsc' : ''}" data-sx="${sx}" data-i="${i}" data-k="${k}" data-j="${j}" value="${f0(v)}" inputmode="decimal"></td>`; };
   const row = (sx, i) => { const s = T.scores[sx][i]; const o = calc(model, T, s); const name = model.roster[sx][i];
     const tag = normTag((T.tags || {})[sx + i]);
     return `<tr data-r="${sx}${i}" class="${!name?'emptyslot':''} ${M.ecrTagOut(tag) ? 'ecr-tagged' : ''}"><td class="sticky-col"><span class="muted tiny">${i+1}</span> ${tag ? `<span class="ecr-tagchip t-${tag}" title="${esc(ECR_TAGS[tag])} · Term ${esc(t)}">${M.ECR_TAG_SHORT[tag] || tag}</span> ` : ''}${esc(name||'—')}</td>

@@ -233,7 +233,7 @@ M.views.classes = function view(el, args){
   if(args[0]) return detail(el, args[0], args[1], args[2]);
   const L = M.S.ecr;
   el.innerHTML = `
-  ${L.length ? `<div class="row" style="margin-bottom:12px"><h2 style="margin:0">Your class records (${L.length})</h2><span class="spacer"></span><span class="tiny muted">Most recently edited first</span></div><div class="grid g-3">${[...L].sort((a,b) => (M.ecrLastEdit(b)||"").localeCompare(M.ecrLastEdit(a)||"")).map(E => { const terms = Object.keys(E.terms).sort(); const last = terms[terms.length-1]; const A = last ? M.ecrAnalyze(E, last) : null; return `
+  ${L.length ? `<div class="row" style="margin-bottom:12px"><h2 style="margin:0">Your class records (${L.length})</h2><span class="spacer"></span><button class="btn sm" id="eRcAll">🔑 Input Code for Requirements</button><span class="tiny muted">Most recently edited first</span></div><div class="grid g-3">${[...L].sort((a,b) => (M.ecrLastEdit(b)||"").localeCompare(M.ecrLastEdit(a)||"")).map(E => { const terms = Object.keys(E.terms).sort(); const last = terms[terms.length-1]; const A = last ? M.ecrAnalyze(E, last) : null; return `
     <div class="card ecr-card">
       <div class="row"><span class="chip green">${esc(E.subject||'Subject')}</span><span class="spacer"></span><span class="tiny muted">${terms.map(t=>'T'+t).join(' · ')||'no terms'}</span></div>
       <div class="title" style="margin-top:10px;font-size:17px"><b>${esc(E.title)}</b></div>
@@ -248,6 +248,7 @@ M.views.classes = function view(el, args){
     <button class="btn gold" id="eDrive">${ico('download')} Pack ECRs for Drive</button><a class="btn sm" href="${esc(M.S.settings.driveUrl)}" target="_blank" rel="noopener">${ico('drive')} Open Drive folder</a></div></div>` : ''}`;
   M.dropZone($('#eDrop'), $('#eFile'), async files => { for(const f of files) await importECR(f); });
   $('#eAdd').onclick = addClass;
+  if($('#eRcAll')) $('#eRcAll').onclick = () => M.reqInput();
   if($('#eDrive')) $('#eDrive').onclick = () => M.ecrDriveExport();
 };
 async function importECR(file){
@@ -305,11 +306,13 @@ function detail(el, id, mode, termArg){
     ${mode==='edit' ? `<a class="btn" href="#classes/${E.id}/view/${term||''}">${ico('grades')} Summary</a>` : ''}
     <a class="btn sparkle" href="#classes/${E.id}/analyze/${term||'1'}">${ico('sparkle')} Analyze</a>
   </div>
-  <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn sm gold" id="ePs">${ico('print')} Progress slips ${M.newTag('progress-slips')}</button><button class="btn sm" id="eTt">🎲 Teacher tools ${M.newTag('teacher-tools')}</button><button class="btn sm" id="ePr">${ico('print')} Print ECR ${M.newTag('ecr-print')}</button></div>
+  <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn sm gold" id="eRq">🧾 Lacking requirements ${M.newTag('req-slips')}</button><button class="btn sm" id="eRc">🔑 Input Code for Requirements</button><button class="btn sm gold" id="ePs">${ico('print')} Progress slips ${M.newTag('progress-slips')}</button><button class="btn sm" id="eTt">🎲 Teacher tools ${M.newTag('teacher-tools')}</button><button class="btn sm" id="ePr">${ico('print')} Print ECR ${M.newTag('ecr-print')}</button></div>
   <div class="row" style="margin-top:12px"><button class="btn sm" id="eUp">${ico('upload')} Update from new ECR file</button><input type="file" id="eUpF" accept=".xlsx,.xls,.xlsm" hidden><button class="btn sm" id="eEd">${ico('edit')} Rename</button>${E.docId?`<button class="btn sm" id="eDl">${ico('download')} Download ECR file</button>`:''}<span class="spacer"></span><button class="btn sm danger" id="eDel">Delete</button></div></div>
   <div id="eBody" style="margin-top:20px"></div>`;
   if($('#eT')) $('#eT').onclick = e => { const b = e.target.closest('button'); if(b) location.hash = `#classes/${E.id}/${mode==='analyze'?'analyze':'view'}/${b.dataset.t}`; };
   $('#ePs').onclick = () => M.progressSlips(E);
+  $('#eRq').onclick = () => M.reqSlips(E);
+  $('#eRc').onclick = () => M.reqInput(E);
   $('#eTt').onclick = () => M.teacherTools(E);
   $('#ePr').onclick = () => M.ecrPrint(E);
   $('#eUp').onclick = () => $('#eUpF').click();

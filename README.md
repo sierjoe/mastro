@@ -20,6 +20,15 @@ Offline forms, documents and class management for the class adviser
 - **Printouts**: SF9 in A4 or A5 (portrait or landscape) with DepEd and school seals (upload them in Settings).
 - **Repository** and **Settings** (backup/restore).
 
+### New in v6.29
+- Lacking-requirement slips: **4, 6 or 8 per page** (8 is the default). Each activity is named by the **title you gave it in the ECR** (Work on ECR → Titles), e.g. "WW 3 · Nominalization (verb to Nouns)", on the slips, in the list and on the make-up activities.
+
+### New in v6.28
+- **Classes → ECR → 🧾 Lacking requirements**: MASTRO finds every Written Work and Performance Task that was given (it has an HPS) where a learner's score is blank or 0. NLP and T/O learners are left out. Each lacking item gets a **4-digit code** that stays the same every time you print.
+- **Slips, 4 per page**: one per learner, with a matrix of what's lacking (activity, title, HPS, status, code, date complied, initial). Print for everyone or only the ticked learners.
+- **Make-up activities**: ✨ Make with Claude copies a request, you paste Claude's reply back, and every lacking activity gets its make-up activity. You can edit them. They print after the slips (4 per page) with each learner's name and code.
+- **🔑 Input Code for Requirements** (on each ECR and on the Classes page): type the code to find the learner and activity, then enter the score and pick **On time · Late submission · Special consideration** (plus an optional remark). The score goes into the ECR cell, with a note on it. Late submissions show an **L** mark on the cell and special considerations an **SC** mark.
+
 ### New in v6.25
 - **Assessments → 🏛 Region X term exam**: the regional 50-item answer sheet, printed **2 per page** (A4 or 8.5 × 13, landscape). Pick the section and each copy gets the name, section, LRN (written and shaded), School ID, grade level and subject. **✎ LRNs of this section** lets you type LRNs or import a section's SF1 for sections that aren't your advisory class.
 - **Exam file → answer key → TOS**: upload the regional exam (Word or PDF). MASTRO reads the items and takes the answer key if the file has one. You can also use **✨ Check with Claude** (copy the request, paste the reply: key + competency + Bloom level per item) or tap/type the key yourself. The answer key and the TOS (Revised Bloom's 6 levels, from the Budget of Work) can be viewed, printed, or downloaded as PDF or Excel.
