@@ -9,56 +9,69 @@ const M = window.M;
 const {$, $$, esc, ico} = M;
 const O = () => M.omr;
 
-/* ---------- the template: pixel positions measured on the 2364 × 3300 image ---------- */
-const IMG = 'templates/R10_AnswerSheet_50.png', PW = 2364, PH = 3300;
-const K = 0.05902;                                  // template px → mm when printed at full height on A4 landscape (2 per page)
-const MCpx = [[183.5, 266], [2176.5, 269], [2187.5, 3112], [181.5, 3112]];   // corner squares (TL TR BR BL), 69 px wide
-const LX = [524, 588, 652, 717, 779, 843, 907, 971, 1037, 1101, 1165, 1229];  // LRN columns
-const LY = [694, 765, 836, 910, 981, 1055, 1127, 1198, 1272, 1345];           // LRN digits 0–9
-const IT = [[1531,636,706,778,850],[1609,636,706,778,850],[1687,636,706,778,850],[1766,636,706,778,850],[1844,636,706,778,850],[1922,636,706,778,850],[2000,636,706,778,850],[2077,636,706,778,850],[2157,636,706,778,850],[2235,636,706,778,850],[1532,1086,1158,1228,1301],[1611,1086,1158,1228,1301],[1689,1086,1158,1228,1301],[1768,1086,1158,1228,1301],[1846,1086,1158,1228,1301],[1924,1086,1158,1228,1301],[2004,1086,1158,1228,1301],[2081,1086,1158,1228,1301],[2161,1086,1158,1228,1301],[2239,1086,1158,1228,1301],[1543,1536,1610,1680,1753],[1621,1536,1610,1680,1753],[1699,1536,1610,1680,1753],[1778,1536,1610,1680,1753],[1856,1536,1610,1680,1753],[1934,1536,1610,1680,1753],[2012,1536,1610,1680,1753],[2089,1536,1610,1680,1753],[2169,1536,1610,1680,1753],[2247,1536,1610,1680,1753],[2363,634,706,778,850],[2442,634,706,778,850],[2520,634,706,778,850],[2600,634,706,778,850],[2677,634,706,778,850],[2755,634,706,778,850],[2835,634,706,778,850],[2912,634,706,778,850],[2992,634,706,778,850],[3070,634,706,778,850],[2366,1088,1158,1232,1302],[2444,1088,1158,1232,1302],[2522,1088,1158,1232,1302],[2601,1088,1158,1232,1302],[2679,1088,1158,1232,1302],[2757,1088,1158,1232,1302],[2835,1088,1158,1232,1302],[2912,1088,1158,1232,1302],[2992,1088,1158,1232,1302],[3070,1088,1158,1232,1302]];
-const BOX = {name: [484, 414, 1600, 511], section: [1622, 415, 2106, 512], lrnRow: [485, 572, 1272, 652], school: [1369, 652, 2105, 749], grade: [1369, 829, 2105, 926], subject: [1369, 1006, 2105, 1103]};
-const SEAL = [722, 93, 1650, 279];                  // seal + "Department of Education" heading: dark ink only at the top of the sheet
-const MAXN = 50, BUBD = 56;
-const u = (v) => v * K;
-
-/* ---------- for the scanner ---------- */
-const MC = MCpx.map(([x, y]) => [u(x), u(y)]);
-const shortC = (Math.hypot(MCpx[1][0] - MCpx[0][0], MCpx[1][1] - MCpx[0][1]) + Math.hypot(MCpx[2][0] - MCpx[3][0], MCpx[2][1] - MCpx[3][1])) / 2;
-const longC = (Math.hypot(MCpx[3][0] - MCpx[0][0], MCpx[3][1] - MCpx[0][1]) + Math.hypot(MCpx[2][0] - MCpx[1][0], MCpx[2][1] - MCpx[1][1])) / 2;
-// ink of the empty template in a 24 × 34 grid (0–9): the photo must look like it (picks the right 4 squares when 2 sheets are in view)
-const GX = 24, GY = 34, GRID = '000000000000000000000000000000059586748640000000094000059531332330000480011001000000000011000120000023111111111143111100000014411111111111111100000000000000015311111100000010000000011111111100000010000000014411111100000010000000011111111100000010000000014211111100000010000000011111111100000010000000000000000000000020000000000000000000000000000000000000000000000001121022111122000000000001000020002000000000000001000020001000000000000001000020002000000000000001000020002000000000000001000010002000000000000001000020002000000000000002000020002000000000000001132022121000000000000002000020000000000000000003000030000000000000000003000030000000000000000002000020000000000000000002000020000000000000000003000030000000000000000003000030000000000000042002000020000000000150073000000000000000000270000000000000000000000000';
-// cells where learners shade (LRN grid, items) change from paper to paper: left out of the comparison
-const OVL = (c, r, R) => !((c + 1) * PW / GX <= R[0] || c * PW / GX >= R[2] || (r + 1) * PH / GY <= R[1] || r * PH / GY >= R[3]);
-const MASKW = Array.from({length: GX * GY}, (_, i) => { const c = i % GX, r = Math.floor(i / GX); return OVL(c, r, [485, 572, 1272, 1389]) || OVL(c, r, [560, 1480, 1830, 3120]) ? 0 : 1; });
-const MASKN = MASKW.reduce((a, w) => a + w, 0);
-function orientRx(G, best, A){
-  const q = best.q; const top01 = !best.long01;            // portrait sheet: the top edge is a short edge
-  const sets = top01 ? [[0,1,2,3],[2,3,0,1]] : [[1,2,3,0],[3,0,1,2]];
-  const H0 = A.homography(MC, sets[0].map(i => [q[i].x * G.k, q[i].y * G.k])); const ws = [];
-  for(let y = 300; y < 3000; y += 160) for(let x = 300; x < 2100; x += 160){ const [a, b] = A.proj(H0, u(x), u(y)); ws.push(A.px(G, a, b)); }
-  ws.sort((a, b) => a - b); const white = Math.max(40, ws[Math.floor(ws.length * 0.85)] || 200); const DK = Math.min(170, white * 0.72);
-  const cw = PW / GX, ch = PH / GY; const tv = [...GRID].map(Number); const tm = MASKW.reduce((a, w, i) => a + w * tv[i], 0) / MASKN;
-  const outs = sets.map(s => { const Hm = A.homography(MC, s.map(i => [q[i].x * G.k, q[i].y * G.k])); const pv = [];
-    // ink is judged against the paper brightness around each cell (shadows and uneven light make white paper grey)
-    const SM = []; for(let r = 0; r < GY; r++) for(let c = 0; c < GX; c++){ const v = []; for(let yy = 0; yy < 4; yy++) for(let xx = 0; xx < 4; xx++){ const [a, b] = A.proj(Hm, u((c + (xx + 0.5) / 4) * cw), u((r + (yy + 0.5) / 4) * ch)); v.push(A.px(G, a, b)); } SM.push(v); }
-    const P90 = SM.map(v => [...v].sort((a, b) => a - b)[13]);
-    for(let r = 0; r < GY; r++) for(let c = 0; c < GX; c++){ let lw = 0; for(let dr = -1; dr <= 1; dr++) for(let dc = -1; dc <= 1; dc++){ const rr = r + dr, cc = c + dc; if(rr >= 0 && rr < GY && cc >= 0 && cc < GX) lw = Math.max(lw, P90[rr * GX + cc]); }
-      const th = Math.min(DK * 1.15, lw * 0.72); pv.push(SM[r * GX + c].filter(x => x < th).length / 16); }
-    const pm = MASKW.reduce((a, w, i) => a + w * pv[i], 0) / MASKN; let sxy = 0, sxx = 0, syy = 0; pv.forEach((v, i) => { if(!MASKW[i]) return; const x = tv[i] - tm, y = v - pm; sxy += x * y; sxx += x * x; syy += y * y; });
-    const t0 = A.proj(Hm, MC[0][0], MC[0][1]), t1 = A.proj(Hm, MC[1][0], MC[1][1]);
-    return {H: Hm, q: sxy / Math.sqrt((sxx * syy) || 1), topY: (t0[1] + t1[1]) / 2, flat: Math.abs(t1[1] - t0[1]) < Math.abs(t1[0] - t0[0]) && t1[0] > t0[0]}; }).sort((a, b) => b.q - a.q);
-  // a clear match decides; when the picture is small or blurry the two turns look alike — then trust the sheet being upright (header at the top)
-  let o = outs[0].q >= 0.2 && outs[0].q - outs[1].q >= 0.1 ? outs[0] : null;
-  if(!o){ const up = outs.find(x => x.flat); if(up && up.q >= 0.18) o = up; }
-  if(o) o.r = o.q; return o;
+/* ---------- the regional sheet designs (pixel positions measured on each template image) ----------
+   g7 / g9: the Region X RUTE sheets for English 7 and English 9 (Dec 2026) — their QR codes, School ID, grade and subject are printed in the image as they came;
+   r10: the first 50-item regional sheet (used for other grades). */
+const MAXN = 50;
+const TCFG = {
+  r10: {IMG: 'templates/R10_AnswerSheet_50.png', PW: 2364, PH: 3300, MCpx: [[183.5, 266], [2176.5, 269], [2187.5, 3112], [181.5, 3112]], MK: 69, BUBD: 56,
+    LX: [524, 588, 652, 717, 779, 843, 907, 971, 1037, 1101, 1165, 1229], LY: [694, 765, 836, 910, 981, 1055, 1127, 1198, 1272, 1345],
+    IT: [[1531,636,706,778,850],[1609,636,706,778,850],[1687,636,706,778,850],[1766,636,706,778,850],[1844,636,706,778,850],[1922,636,706,778,850],[2000,636,706,778,850],[2077,636,706,778,850],[2157,636,706,778,850],[2235,636,706,778,850],[1532,1086,1158,1228,1301],[1611,1086,1158,1228,1301],[1689,1086,1158,1228,1301],[1768,1086,1158,1228,1301],[1846,1086,1158,1228,1301],[1924,1086,1158,1228,1301],[2004,1086,1158,1228,1301],[2081,1086,1158,1228,1301],[2161,1086,1158,1228,1301],[2239,1086,1158,1228,1301],[1543,1536,1610,1680,1753],[1621,1536,1610,1680,1753],[1699,1536,1610,1680,1753],[1778,1536,1610,1680,1753],[1856,1536,1610,1680,1753],[1934,1536,1610,1680,1753],[2012,1536,1610,1680,1753],[2089,1536,1610,1680,1753],[2169,1536,1610,1680,1753],[2247,1536,1610,1680,1753],[2363,634,706,778,850],[2442,634,706,778,850],[2520,634,706,778,850],[2600,634,706,778,850],[2677,634,706,778,850],[2755,634,706,778,850],[2835,634,706,778,850],[2912,634,706,778,850],[2992,634,706,778,850],[3070,634,706,778,850],[2366,1088,1158,1232,1302],[2444,1088,1158,1232,1302],[2522,1088,1158,1232,1302],[2601,1088,1158,1232,1302],[2679,1088,1158,1232,1302],[2757,1088,1158,1232,1302],[2835,1088,1158,1232,1302],[2912,1088,1158,1232,1302],[2992,1088,1158,1232,1302],[3070,1088,1158,1232,1302]],
+    BOX: {name: [484, 414, 1600, 511], section: [1622, 415, 2106, 512], lrnRow: [485, 572, 1272, 652], school: [1369, 652, 2105, 749], grade: [1369, 829, 2105, 926], subject: [1369, 1006, 2105, 1103]},
+    SEAL: [722, 93, 1650, 279], LRNR: [485, 572, 1272, 1389], ITR: [560, 1480, 1830, 3120], pitch: {ix: 71.5, iy: 78, lx: 64, ly: 71.2},
+    GRID: '000000000000000000000000000000059586748640000000094000059531332330000480011001000000000011000120000023111111111143111100000014411111111111111100000000000000015311111100000010000000011111111100000010000000014411111100000010000000011111111100000010000000014211111100000010000000011111111100000010000000000000000000000020000000000000000000000000000000000000000000000001121022111122000000000001000020002000000000000001000020001000000000000001000020002000000000000001000020002000000000000001000010002000000000000001000020002000000000000002000020002000000000000001132022121000000000000002000020000000000000000003000030000000000000000003000030000000000000000002000020000000000000000002000020000000000000000003000030000000000000000003000030000000000000042002000020000000000150073000000000000000000270000000000000000000000000'},
+  rute: {PW: 2479, PH: 3508, MCpx: [[210.5, 365], [2246, 368.5], [2263, 3277.5], [220.5, 3247]], MK: 75, BUBD: 61, preprinted: true,
+    LX: [544,  610,  678,  746,  816,  877,  946,  1014,  1082,  1148,  1212,  1279], LY: [777,  846,  923,  1002,  1078,  1154,  1228,  1302,  1380,  1449],
+    IT: [[1649,664,744,816,892],[1730,664,744,816,892],[1810,664,744,816,892],[1894,664,744,816,892],[1973,664,744,816,892],[2054,664,744,816,892],[2134,664,744,816,892],[2214,664,744,816,892],[2297,664,744,816,892],[2382,664,744,816,892],[1649,1130,1210,1284,1357],[1730,1130,1210,1284,1357],[1810,1130,1210,1284,1357],[1894,1130,1210,1284,1357],[1973,1130,1210,1284,1357],[2054,1130,1210,1284,1357],[2134,1130,1210,1284,1357],[2214,1130,1210,1284,1357],[2297,1130,1210,1284,1357],[2382,1130,1210,1284,1357],[1649,1596,1676,1752,1826],[1730,1596,1676,1752,1826],[1810,1596,1676,1752,1826],[1894,1596,1676,1752,1826],[1973,1596,1676,1752,1826],[2054,1596,1676,1752,1826],[2134,1596,1676,1752,1826],[2214,1596,1676,1752,1826],[2297,1596,1676,1752,1826],[2382,1596,1676,1752,1826],[2496,664,744,816,892],[2590,664,744,816,892],[2670,664,744,816,892],[2752,664,744,816,892],[2834,664,744,816,892],[2912,664,744,816,892],[2992,664,744,816,892],[3072,664,744,816,892],[3156,664,744,816,892],[3234,664,744,816,892],[2496,1130,1210,1284,1357],[2590,1130,1210,1284,1357],[2670,1130,1210,1284,1357],[2752,1130,1210,1284,1357],[2834,1130,1210,1284,1357],[2912,1130,1210,1284,1357],[2992,1130,1210,1284,1357],[3072,1130,1210,1284,1357],[3156,1130,1210,1284,1357],[3234,1130,1210,1284,1357]],
+    BOX: {name: [318, 447, 1289, 527], section: [1478, 447, 2273, 527], lrnRow: [510, 642, 1314, 719]},
+    SEAL: [430, 150, 1700, 300], LRNR: [436, 570, 1331, 1499], ITR: [600, 1600, 1880, 3270], pitch: {ix: 76, iy: 80, lx: 67, ly: 75},
+    GRID: '000000000000000000000000000021000222232200000000000085000665667510000000079000000000000000000920013111111111231111111110001122225322211111111100000012223222300354551000000013323333200799991000000013323233300799991000000013333333300699991000000013333333200699991000000023323233300234421000000013333333300027600000000013333333300000000000000012222222200000000000000000121012110122000000000000222023211223000000000000222022211222000000000000233023211233000000000001222022212222000000000000233023311233000000000000222022211222000000000000233023211233000000000001232022211111000000000001222012210000000000000001222022210000000000000001233023210000000000000001222022210000000000000001222023210000000000000001223023210000000000000001222022210000000000059001222022210000000850000000000000000000000210000000000000000000000000'}
+};
+TCFG.g7 = Object.assign({}, TCFG.rute, {IMG: 'templates/R10_AnswerSheet_G7.png', grade: '7'});
+TCFG.g9 = Object.assign({}, TCFG.rute, {IMG: 'templates/R10_AnswerSheet_G9.png', grade: '9'});
+delete TCFG.rute;
+const GX = 24, GY = 34;
+function makeTpl(id, c){
+  const T = Object.assign({id}, c); const K = 194.76 / c.PH; const u = T.u = (v) => v * K;   // template px → mm at full height on A4 landscape
+  const P = c.MCpx; T.MC = P.map(([x, y]) => [u(x), u(y)]);
+  const shortC = (Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) + Math.hypot(P[2][0] - P[3][0], P[2][1] - P[3][1])) / 2;
+  const longC = (Math.hypot(P[3][0] - P[0][0], P[3][1] - P[0][1]) + Math.hypot(P[2][0] - P[1][0], P[2][1] - P[1][1])) / 2;
+  // cells where learners shade (LRN grid, items) change from paper to paper: left out of the comparison
+  const OVL = (cc, r, R) => !((cc + 1) * c.PW / GX <= R[0] || cc * c.PW / GX >= R[2] || (r + 1) * c.PH / GY <= R[1] || r * c.PH / GY >= R[3]);
+  const MASKW = Array.from({length: GX * GY}, (_, i) => { const cc = i % GX, r = Math.floor(i / GX); return OVL(cc, r, c.LRNR) || OVL(cc, r, c.ITR) ? 0 : 1; });
+  const MASKN = MASKW.reduce((a, w) => a + w, 0); const MC = T.MC;
+  // ink of the empty template in a 24 × 34 grid (0–9): the photo must look like it (picks the right 4 squares and which way is up)
+  function orientRx(G, best, A){
+    const q = best.q; const top01 = !best.long01;            // portrait sheet: the top edge is a short edge
+    const sets = top01 ? [[0,1,2,3],[2,3,0,1]] : [[1,2,3,0],[3,0,1,2]];
+    const H0 = A.homography(MC, sets[0].map(i => [q[i].x * G.k, q[i].y * G.k])); const ws = [];
+    for(let y = c.PH * 0.09; y < c.PH * 0.91; y += c.PH / 20) for(let x = c.PW * 0.13; x < c.PW * 0.89; x += c.PW / 15){ const [a, b] = A.proj(H0, u(x), u(y)); ws.push(A.px(G, a, b)); }
+    ws.sort((a, b) => a - b); const white = Math.max(40, ws[Math.floor(ws.length * 0.85)] || 200); const DK = Math.min(170, white * 0.72);
+    const cw = c.PW / GX, ch = c.PH / GY; const tv = [...c.GRID].map(Number); const tm = MASKW.reduce((a, w, i) => a + w * tv[i], 0) / MASKN;
+    const outs = sets.map(s => { const Hm = A.homography(MC, s.map(i => [q[i].x * G.k, q[i].y * G.k])); const pv = [];
+      // ink is judged against the paper brightness around each cell (shadows and uneven light make white paper grey)
+      const SM = []; for(let r = 0; r < GY; r++) for(let cc = 0; cc < GX; cc++){ const v = []; for(let yy = 0; yy < 4; yy++) for(let xx = 0; xx < 4; xx++){ const [a, b] = A.proj(Hm, u((cc + (xx + 0.5) / 4) * cw), u((r + (yy + 0.5) / 4) * ch)); v.push(A.px(G, a, b)); } SM.push(v); }
+      const P90 = SM.map(v => [...v].sort((a, b) => a - b)[13]);
+      for(let r = 0; r < GY; r++) for(let cc = 0; cc < GX; cc++){ let lw = 0; for(let dr = -1; dr <= 1; dr++) for(let dc = -1; dc <= 1; dc++){ const rr = r + dr, c2 = cc + dc; if(rr >= 0 && rr < GY && c2 >= 0 && c2 < GX) lw = Math.max(lw, P90[rr * GX + c2]); }
+        const th = Math.min(DK * 1.15, lw * 0.72); pv.push(SM[r * GX + cc].filter(x => x < th).length / 16); }
+      const pm = MASKW.reduce((a, w, i) => a + w * pv[i], 0) / MASKN; let sxy = 0, sxx = 0, syy = 0; pv.forEach((v, i) => { if(!MASKW[i]) return; const x = tv[i] - tm, y = v - pm; sxy += x * y; sxx += x * x; syy += y * y; });
+      const t0 = A.proj(Hm, MC[0][0], MC[0][1]), t1 = A.proj(Hm, MC[1][0], MC[1][1]);
+      return {H: Hm, q: sxy / Math.sqrt((sxx * syy) || 1), flat: Math.abs(t1[1] - t0[1]) < Math.abs(t1[0] - t0[0]) && t1[0] > t0[0]}; }).sort((a, b) => b.q - a.q);
+    // a clear match decides; when the picture is small or blurry the two turns look alike — then trust the sheet being upright (header at the top)
+    let o = outs[0].q >= 0.2 && outs[0].q - outs[1].q >= 0.1 ? outs[0] : null;
+    if(!o){ const up = outs.find(x => x.flat); if(up && up.q >= 0.18) o = up; }
+    if(o) o.r = o.q; return o;
+  }
+  T.spec = {MK: u(c.MK), R: longC / shortC, longC: u(longC), orient: orientRx, keep: 40, cand: 40, minFill: 0.6, aRatio: 2};
+  T.layout = (n) => { n = Math.max(1, Math.min(MAXN, +n || MAXN));
+    const items = c.IT.slice(0, n).map((r, i) => ({no: i + 1, fmt: 'abcd', x: u(r[1]), y: u(r[0]), cy: u(r[0]), bub: ['A','B','C','D'].map((L, k) => ({L, x: u(r[k + 1]), y: u(r[0])}))}));
+    return {rx: true, n, items, labels: [], cfg: {bubD: u(c.BUBD), bubP: u(c.pitch.ix), rowP: u(c.pitch.iy)}}; };
+  T.lrnLayout = () => ({n: 12, items: c.LX.map((x, i) => ({no: i + 1, vert: true, x: u(x), cy: u(c.LY[0]), bub: c.LY.map((y, d) => ({L: String(d), x: u(x), y: u(y)}))})), labels: [], cfg: {bubD: u(c.BUBD), bubP: u(c.pitch.lx), rowP: u(c.pitch.ly)}});
+  return T;
 }
-const spec = {MK: u(69), R: longC / shortC, longC: u(longC), orient: orientRx, keep: 40, cand: 40, minFill: 0.6, aRatio: 2};
-function layout(n){
-  n = Math.max(1, Math.min(MAXN, +n || MAXN));
-  const items = IT.slice(0, n).map((r, i) => ({no: i + 1, fmt: 'abcd', x: u(r[1]), y: u(r[0]), cy: u(r[0]), bub: ['A','B','C','D'].map((L, k) => ({L, x: u(r[k + 1]), y: u(r[0])}))}));
-  return {rx: true, n, items, labels: [], cfg: {bubD: u(BUBD), bubP: u(71.5), rowP: u(78)}};
-}
-const lrnLayout = () => ({n: 12, items: LX.map((x, i) => ({no: i + 1, vert: true, x: u(x), cy: u(LY[0]), bub: LY.map((y, d) => ({L: String(d), x: u(x), y: u(y)}))})), labels: [], cfg: {bubD: u(BUBD), bubP: u(64), rowP: u(71.2)}});
+const TPL = Object.fromEntries(Object.entries(TCFG).map(([k, c]) => [k, makeTpl(k, c)]));
+// which design a term exam uses: the RUTE sheet of its grade when there is one
+const tplOf = (sh) => { const g = String((sh && sh.rx && sh.rx.grade) || ''); return TPL['g' + g] || TPL.r10; };
 
 /* ---------- LRN book: LRNs of learners in sections that are not your advisory class ---------- */
 const book = () => (M.S.lrnBook = M.S.lrnBook && typeof M.S.lrnBook === 'object' ? M.S.lrnBook : {});
@@ -88,19 +101,20 @@ const sync = (sh) => { const a = sh.rx; a.title = sh.title; a.n = nOf(sh); a.sub
 /* ---------- printing the answer sheets (2 per page, landscape) ---------- */
 const PAPERS = {a4: {label: 'A4', w: 297, h: 210}, fol: {label: '8.5 × 13 in', w: 330.2, h: 215.9}};
 const pct = (v, of) => (v / of * 100).toFixed(3) + '%';
-const at = (b) => `left:${pct(b[0], PW)};top:${pct(b[1], PH)};width:${pct(b[2] - b[0], PW)};height:${pct(b[3] - b[1], PH)}`;
 function sheetHtml(w, sh, Hmm, shade){
+  const T = tplOf(sh), PW = T.PW, PH = T.PH, LX = T.LX, LY = T.LY, BOX = T.BOX; const f = Math.round(T.BUBD * 0.86);
+  const at = (b) => `left:${pct(b[0], PW)};top:${pct(b[1], PH)};width:${pct(b[2] - b[0], PW)};height:${pct(b[3] - b[1], PH)}`;
   const Wmm = Hmm * PW / PH; const fs = (k) => (Hmm * k).toFixed(2) + 'mm';
   const lrn = String(w.lrn || '').replace(/\D/g, '');
   const digits = lrn.length === 12 ? [...lrn].map((d, i) => `<b class="rx-d" style="left:${pct(LX[i] - 30, PW)};top:${pct(BOX.lrnRow[1] + 6, PH)};width:${pct(60, PW)};height:${pct(BOX.lrnRow[3] - BOX.lrnRow[1] - 8, PH)};font-size:${fs(0.0135)}">${d}</b>`).join('') : '';
-  const fills = lrn.length === 12 && shade ? [...lrn].map((d, i) => `<i class="rx-f" style="left:${pct(LX[i] - 24, PW)};top:${pct(LY[+d] - 24, PH)};width:${pct(48, PW)};height:${pct(48, PH)}"></i>`).join('') : '';
-  const txt = (b, v, k, cls) => v ? `<b class="rx-t ${cls || ''}" style="${at(b)};font-size:${fs(k)}">${esc(v)}</b>` : '';
-  return `<div class="rx-sh" style="width:${Wmm.toFixed(2)}mm;height:${Hmm.toFixed(2)}mm"><img src="${IMG}" alt="">
-    ${txt(BOX.name, w.name, w.name && w.name.length > 34 ? 0.0128 : 0.0152, 'l')}${txt(BOX.section, w.section, w.section && w.section.length > 14 ? 0.0115 : 0.0145)}
-    ${digits}${fills}${txt(BOX.school, w.school, 0.0155)}${txt(BOX.grade, w.grade, 0.0155)}${txt(BOX.subject, w.subject, 0.0155)}</div>`;
+  const fills = lrn.length === 12 && shade ? [...lrn].map((d, i) => `<i class="rx-f" style="left:${pct(LX[i] - f / 2, PW)};top:${pct(LY[+d] - f / 2, PH)};width:${pct(f, PW)};height:${pct(f, PH)}"></i>`).join('') : '';
+  const txt = (b, v, k, cls) => v && b ? `<b class="rx-t ${cls || ''}" style="${at(b)};font-size:${fs(k)}">${esc(v)}</b>` : '';
+  return `<div class="rx-sh" style="width:${Wmm.toFixed(2)}mm;height:${Hmm.toFixed(2)}mm"><img src="${T.IMG}" alt="">
+    ${txt(BOX.name, w.name, w.name && w.name.length > 34 ? 0.0128 : 0.0152, 'l')}${txt(BOX.section, w.section, w.section && w.section.length > 14 ? 0.0115 : 0.0145, T.preprinted ? 'l' : '')}
+    ${digits}${fills}${T.preprinted ? '' : txt(BOX.school, w.school, 0.0155) + txt(BOX.grade, w.grade, 0.0155) + txt(BOX.subject, w.subject, 0.0155)}</div>`;
 }
 async function pagesHtml(sh, people, paper, shade, per){
-  const P = PAPERS[paper] || PAPERS.a4; const mg = 0.3 * 25.4;
+  const P = PAPERS[paper] || PAPERS.a4; const mg = 0.3 * 25.4; const PW = tplOf(sh).PW, PH = tplOf(sh).PH;
   if(per === 'pair'){ const ih = P.h - 2 * mg - 0.6, iw = P.w - 2 * mg - 0.6; const H = Math.min(ih, (iw - 128) * PH / PW);   // region sheet | MASTRO sheet (turned) for the same learner
     const out = []; for(let i = 0; i < people.length; i++){ const w = people[i]; const ms = await M.asOneSheet(sh, {lk: w.lk || '', name: w.name || '', section: w.section || ''});
       out.push(`<div class="rx-page pair${i < people.length - 1 ? ' pb' : ''}" style="width:${iw.toFixed(2)}mm;height:${ih.toFixed(2)}mm"><div class="rx-half">${sheetHtml(w, sh, H, shade)}</div><div class="rx-cut"></div><div class="rx-ms"><div class="rx-rot">${ms}</div></div></div>`); }
@@ -169,7 +183,7 @@ async function printDialog(sh, pre){
     $('#rpSrc', b).onchange = load; $('#rpX', b).onclick = M.closeModal;
     $('#rpLrn', b).onclick = () => { const s = src(); if(!s) return; lrnEditor(s, roster, () => printDialog(sh)); };
     $('#rpGo', b).onclick = async () => { const P = people(); if(!P.length) return M.toast('No answer sheets to print');
-      const html = await pagesHtml(sh, P, pui.paper, pui.shade, pui.per); await loadImg(IMG); M.closeModal(); M.save();
+      const html = await pagesHtml(sh, P, pui.paper, pui.shade, pui.per); await loadImg(tplOf(sh).IMG); M.closeModal(); M.save();
       const pp = PAPERS[pui.paper]; M.doPrint(html, pui.per === 1 ? `@page{size:${pp.h}mm ${pp.w}mm}` : `@page{size:${pp.w}mm ${pp.h}mm}`, {noFit: true, safe: false, margin: 0.3}); };
     await load();
   }, true);
@@ -374,5 +388,5 @@ function askClaude(sh, done){
 M.rxApplyReply = applyReply; M.rxKeyFromParas = keyFromParas; M.rxPrompt = prompt;
 
 /* ---------- scanner hooks ---------- */
-M.RX = {IMG, spec, layout, lrnLayout, MAXN, pagesHtml, keyPage, tosPage};
+M.RX = {TPL, tpl: tplOf, spec: TPL.r10.spec, specs: Object.values(TPL).map(T => T.spec), layout: (n, sh) => tplOf(sh).layout(n), lrnLayout: (sh) => tplOf(sh).lrnLayout(), MAXN, pagesHtml, keyPage, tosPage};
 })();

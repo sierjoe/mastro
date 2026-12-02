@@ -20,6 +20,9 @@ Offline forms, documents and class management for the class adviser
 - **Printouts**: SF9 in A4 or A5 (portrait or landscape) with DepEd and school seals (upload them in Settings).
 - **Repository** and **Settings** (backup/restore).
 
+### New in v6.31
+- **New Region X RUTE answer sheets for English 7 and English 9** (templates/R10_AnswerSheet_G7.png, _G9.png). They replace the left side of the term-exam printouts for those grades, with the region's **QR code kept exactly as received** (checked: it still reads msrute.deped10.com …grade=7 / grade=9). Name, section, LRN digits and shaded LRN are filled in; School ID, grade and subject are already printed on the new sheets. The MASTRO sheet on the right side is unchanged. Grades 8 and 10 keep the first regional sheet. The phone scanner also reads the new regional sheet by its shaded LRN.
+
 ### New in v6.30
 - **Term exam: learners below 75%.** After you upload a regional term exam's scores to the ECR, MASTRO lists the section's learners who scored below 75% (below 38 of 50), lowest first, with how many points short each one is. The list also opens from 📊 Scores → ⚠ Below 75%. You can print the list, or tick learners and tap **Print answer sheets (Region + MASTRO)**: the print window opens with that section and those learners already selected.
 
