@@ -93,14 +93,29 @@ function importSheets(list){ let n = 0; list.forEach(s => { if(!s || !s.id || !A
 M.scanSendKey = (sh) => qrCarousel(`Answer key → iPhone`, chunkify('K', {sheets: [packSheet(sh)]}),
   `<b>${esc(sh.title)}</b><br>On your iPhone open MASTRO → Assessments → <b>📥 Receive key</b> (or just tap 📷 Scan) and point the camera here.`);
 const recKey = (r) => [r.sheet, nm(secName(r.section)), r.lk || nm(r.name)].join('|');
-function addResult(r){ const L = scans(); const i = L.findIndex(x => recKey(x) === recKey(r)); if(i >= 0){ r.id = L[i].id; L[i] = r; } else L.push(r); M.save(); return i >= 0; }
-const packRec = (r) => [r.sheet, r.lk || '', r.name || '', r.section || '', r.score, r.max, r.ts, r.manual || 0, r.ans || '', r.src === 'manual' ? (r.totalOnly ? 2 : 1) : r.edited ? 3 : 0];   // ans (bubbles) added in v6.20 for item analysis
+// v6.33 · a term-exam paper scanned again for a learner who was below 60% is a retake: both scores are kept and you choose which counts
+const RT_CUT = 0.6;
+const snapOf = (x) => ({score: x.score, ans: x.ans || '', manual: x.manual || 0, right: x.right, src: x.src || '', totalOnly: !!x.totalOnly, ts: x.ts || 0});
+const isTE = (sh) => !!sh && (M.asKindOf ? M.asKindOf(sh) === 'te' : !!sh.rx);
+function retakeMerge(o, r){ if(r.first) return; const sh = sheets().find(s => s.id === r.sheet); if(!isTE(sh)) return;
+  const base = o.first || (o.score / (o.max || M.asTotal(sh) || 1) < RT_CUT - 1e-9 ? snapOf(o) : null); if(!base) return;
+  r.first = base; r.second = snapOf(r); r.use = 'second'; r.retaken = true; }
+M.scanUse = function(r, which){ const x = r[which]; if(!x) return; Object.assign(r, {score: x.score, ans: x.ans, manual: x.manual, right: x.right, totalOnly: x.totalOnly}); if(x.src) r.src = x.src; else delete r.src;
+  r.use = which; r.ts = Date.now(); r.sent = false; M.save(); };
+const inEcr = (r) => !!(r.ecr && (r.ecr.at || 0) >= (r.ts || 0));
+M.scanInEcr = inEcr;
+// per sheet: how many papers, how many not yet sent to the MacBook (iPhone) / not yet in the ECR (MacBook)
+M.scanState = (sh) => { const L = scans().filter(r => r.sheet === sh.id); return {n: L.length, unsent: L.filter(r => !r.sent).length, noEcr: L.filter(r => !inEcr(r)).length}; };
+function addResult(r){ const L = scans(); const i = L.findIndex(x => recKey(x) === recKey(r)); if(i >= 0){ r.id = L[i].id; retakeMerge(L[i], r); if(L[i].ecr && !r.ecr) r.ecr = L[i].ecr; L[i] = r; } else L.push(r); M.save(); return i >= 0; }
+const packRec = (r) => [r.sheet, r.lk || '', r.name || '', r.section || '', r.score, r.max, r.ts, r.manual || 0, r.ans || '', r.src === 'manual' ? (r.totalOnly ? 2 : 1) : r.edited ? 3 : 0, r.first ? [r.first.score, r.first.ans || '', r.second ? r.second.score : r.score, r.second ? r.second.ans || '' : r.ans || '', r.use === 'first' ? 1 : 0, r.first.ts || 0] : 0];   // ans (bubbles) added in v6.20 for item analysis
 function importResults(obj){ let added = 0, updated = 0;
   (obj.recs || []).forEach(a => { const r = {sheet: a[0], lk: a[1], name: a[2], section: a[3], score: a[4], max: a[5], ts: a[6], manual: a[7] || 0, ans: a[8] || ''}; if(a[9] === 1 || a[9] === 2){ r.src = 'manual'; r.totalOnly = a[9] === 2; } else if(a[9] === 3) r.edited = true;
+    if(Array.isArray(a[10])){ const h = a[10]; r.first = {score: h[0], ans: h[1], ts: h[5]}; r.second = {score: h[2], ans: h[3], ts: r.ts}; r.use = h[4] ? 'first' : 'second'; r.retaken = true; }
     if(!r.sheet) return; const ex = scans().find(x => recKey(x) === recKey(r)); if(ex && (ex.ts || 0) >= (r.ts || 0)) return;
     const sh = sheets().find(s => s.id === r.sheet);
     if(addResult(Object.assign({id: M.uid('sc'), title: sh ? sh.title : '', from: 'phone', sent: true}, r))) updated++; else added++; });
   return {added, updated}; }
+M.scanSend = (sh) => sendScores(sh);
 function sendScores(sh){
   const L = scans().filter(r => r.sheet === sh.id); if(!L.length) return M.toast('No scores yet');
   qrCarousel(`Send ${L.length} score(s) to MacBook`, chunkify('R', {v: 2, sheets: [packSheet(sh)], recs: L.map(packRec)}),
@@ -281,6 +296,7 @@ async function manualEntry(sh, sec, rec, back){
       Object.assign(r, {score: sc, max, ts: Date.now(), sent: false});
       if(mode === 'total'){ r.ans = ''; r.totalOnly = true; r.right = null; r.manual = 0; } else { r.ans = items.map((it, i) => !it.ch ? '_' : ans[i] || '.').join(''); r.totalOnly = false; r.right = right(); r.manual = manual; }
       if(rec && !isManual(rec)) r.edited = true; else r.src = 'manual';
+      if(rec && r.first) r[r.use || 'second'] = snapOf(r);
       if(rec){ const L = scans(); const i = L.findIndex(x => x.id === rec.id); if(i >= 0) L[i] = r; M.save(); } else addResult(r);
       M.toast(`${name.split(',')[0]} · ${sc}/${max} saved`); return true; };
     $('#meX', b).onclick = () => { M.closeModal(); setTimeout(back, 60); };
@@ -300,12 +316,13 @@ function report(sh, sel0){
         <div class="tiny muted" style="margin:6px 0 2px">${(() => { const ph = L.filter(r => !isManual(r)).length, mn = L.length - ph; return `<span class="src-tag ph">📱 ${ph} from phone</span> <span class="src-tag mn">✏️ ${mn} typed in</span>`; })()}</div>
         <div class="rp-stats">${[['Papers', st.n], ['Mean', M.r2(st.mean)], ['MPS', M.r2(st.mps) + '%'], ['Highest', st.hi], ['Lowest', st.lo], ['75% and up', st.pass]].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>
         <div class="table-wrap" style="max-height:50vh"><table><thead><tr><th>#</th><th>Learner</th><th class="num">Score</th><th class="num">%</th><th></th></tr></thead><tbody>
-          ${L.map((r, i) => `<tr><td class="muted">${i + 1}</td><td>${esc(r.name)}${srcTag(r)}</td><td class="num"><b>${r.score}</b> / ${r.max}</td><td class="num">${Math.round(r.score / (r.max || max) * 100)}${r.ecr ? ` <span class="tiny" title="Uploaded to the ECR · Term ${r.ecr.term} · ${r.ecr.comp.toUpperCase()}" style="color:var(--green)">✓ ECR</span>` : ''}</td><td style="white-space:nowrap"><button class="icon-btn" data-ed="${r.id}" title="Edit this score">✏️</button><button class="icon-btn" data-del="${r.id}" title="Delete this score">✕</button></td></tr>`).join('')}
+          ${L.map((r, i) => `<tr><td class="muted">${i + 1}</td><td>${esc(r.name)}${srcTag(r)}${r.retaken && r.first ? ` <span class="rt-pick" title="Retook the term exam — tap the score that counts">🔁 retook <button data-use="${r.id}|first" class="${r.use === 'first' ? 'on' : ''}">${r.first.score}</button>→<button data-use="${r.id}|second" class="${r.use !== 'first' ? 'on' : ''}">${r.second ? r.second.score : r.score}</button></span>` : ''}${r.ecr && !inEcr(r) ? ' <span class="tiny low" title="Changed after it was uploaded">• upload again</span>' : ''}</td><td class="num"><b>${r.score}</b> / ${r.max}</td><td class="num">${Math.round(r.score / (r.max || max) * 100)}${inEcr(r) ? ` <span class="tiny" title="Uploaded to the ECR · Term ${r.ecr.term} · ${r.ecr.comp.toUpperCase()}" style="color:var(--green)">✓ ECR</span>` : ''}</td><td style="white-space:nowrap"><button class="icon-btn" data-ed="${r.id}" title="Edit this score">✏️</button><button class="icon-btn" data-del="${r.id}" title="Delete this score">✕</button></td></tr>`).join('')}
         </tbody></table></div>
-        <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn primary" id="rpE">⬆ Upload scores to ECR</button><button class="btn" id="rpX">${ico('download')} Download Excel</button><button class="btn" id="rpP">${ico('print')} Print</button><button class="btn" id="rpM">✏️ Add score manually</button><button class="btn" id="rpI">🔎 Item analysis</button>${sh.rx ? `<button class="btn" id="rpB">⚠ 60% and below (${L.filter(r => M.rxLow(r, max)).length})</button>` : ''}
+        <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn primary" id="rpE">⬆ Upload scores to ECR</button><button class="btn" id="rpX">${ico('download')} Download Excel</button><button class="btn" id="rpP">${ico('print')} Print</button><button class="btn" id="rpM">✏️ Add score manually</button><button class="btn" id="rpI">🔎 Item analysis</button>${sh.rx ? `<button class="btn" id="rpB">⚠ Below 60% (${L.filter(r => M.rxLow(r, max)).length})</button>` : ''}
           ${isPhone() ? `<button class="btn" id="rpSend">📤 Send to MacBook</button>` : ''}<span class="spacer"></span><button class="btn" id="rpC">Close</button></div>`;
       $('#rpSec', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; sel = x.dataset.s; draw(); };
       $$('[data-del]', b).forEach(x => x.onclick = () => { if(!confirm('Delete this score?')) return; M.S.scans = scans().filter(r => r.id !== x.dataset.del); M.save(); draw(); });
+      $$('[data-use]', b).forEach(x => x.onclick = () => { const [id, w] = x.dataset.use.split('|'); const r = scans().find(y => y.id === id); if(!r || r.use === w || (!r.use && w === 'second')) return; M.scanUse(r, w); M.toast(`${r.name.split(',')[0]}: ${r.score} counts now — upload to ECR again`); draw(); });
       $$('[data-ed]', b).forEach(x => x.onclick = () => { const r = scans().find(y => y.id === x.dataset.ed); M.closeModal(); setTimeout(() => manualEntry(sh, r.section, r, () => report(sh, secName(r.section))), 60); });
       $('#rpM', b).onclick = () => { M.closeModal(); setTimeout(() => manualEntry(sh, sel === 'No section' ? '' : sel, null, () => report(sh, sel)), 60); };
       $('#rpX', b).onclick = () => downloadXlsx(sh, G);

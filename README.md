@@ -20,6 +20,17 @@ Offline forms, documents and class management for the class adviser
 - **Printouts**: SF9 in A4 or A5 (portrait or landscape) with DepEd and school seals (upload them in Settings).
 - **Repository** and **Settings** (backup/restore).
 
+### New in v6.34
+- Lacking requirements: tick **List every learner of the section** to put the whole class on My copy (complete learners say "No lacking requirements"). Slips still print only for learners who lack something.
+- **My copy** now shows each requirement's **4-digit code** (the retake shows —, because it clears when the paper is scanned again).
+
+### New in v6.33
+- **Retakes are now lacking requirements.** Term-exam scores **below 60%** (29/50 and lower; 30 passes) show up by themselves in **Classes → ECR → Lacking requirements** as 🔁 Term Exam retake, next to the missing WW/PT.
+- In that window: one **Comply on or before** date, **📋 My copy** (A4 portrait, header, 2-sentence reminder/agreement, learners sign) and **🧾 Learners' slips** (slips only).
+- **Rescanning a retake** keeps both scores. In Scores, tap the one that counts (🔁 retook 22→35). The retake is cleared from the lacking list, and slips and My copy note "✓ Retook the term examination".
+- **iPhone:** a banner and a note on each card show new scores not yet sent to the MacBook, each with a Send now button.
+- **Green card:** an answer-sheet card turns green when all of its scores are in the ECR (MacBook), or all are sent (iPhone). A score changed after upload is marked "upload again".
+
 ### New in v6.32
 - **Term exam retakes at 60% and below** (was below 75%). The list opens after the scores go to the ECR, or from Scores → ⚠ 60% and below.
 - **📝 Agreement**: A4 portrait page with the header and a two-sentence pledge. Table: Name · Lacking requirements (term-exam retake plus the ECR's lacking WW/PT) · Date of compliance · Signature. The date you set appears on their lacking-requirement slips.
