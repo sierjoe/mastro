@@ -94,9 +94,9 @@ M.scanSendKey = (sh) => qrCarousel(`Answer key → iPhone`, chunkify('K', {sheet
   `<b>${esc(sh.title)}</b><br>On your iPhone open MASTRO → Assessments → <b>📥 Receive key</b> (or just tap 📷 Scan) and point the camera here.`);
 const recKey = (r) => [r.sheet, nm(secName(r.section)), r.lk || nm(r.name)].join('|');
 function addResult(r){ const L = scans(); const i = L.findIndex(x => recKey(x) === recKey(r)); if(i >= 0){ r.id = L[i].id; L[i] = r; } else L.push(r); M.save(); return i >= 0; }
-const packRec = (r) => [r.sheet, r.lk || '', r.name || '', r.section || '', r.score, r.max, r.ts, r.manual || 0, r.ans || ''];   // ans (bubbles) added in v6.20 for item analysis
+const packRec = (r) => [r.sheet, r.lk || '', r.name || '', r.section || '', r.score, r.max, r.ts, r.manual || 0, r.ans || '', r.src === 'manual' ? (r.totalOnly ? 2 : 1) : r.edited ? 3 : 0];   // ans (bubbles) added in v6.20 for item analysis
 function importResults(obj){ let added = 0, updated = 0;
-  (obj.recs || []).forEach(a => { const r = {sheet: a[0], lk: a[1], name: a[2], section: a[3], score: a[4], max: a[5], ts: a[6], manual: a[7] || 0, ans: a[8] || ''};
+  (obj.recs || []).forEach(a => { const r = {sheet: a[0], lk: a[1], name: a[2], section: a[3], score: a[4], max: a[5], ts: a[6], manual: a[7] || 0, ans: a[8] || ''}; if(a[9] === 1 || a[9] === 2){ r.src = 'manual'; r.totalOnly = a[9] === 2; } else if(a[9] === 3) r.edited = true;
     if(!r.sheet) return; const ex = scans().find(x => recKey(x) === recKey(r)); if(ex && (ex.ts || 0) >= (r.ts || 0)) return;
     const sh = sheets().find(s => s.id === r.sheet);
     if(addResult(Object.assign({id: M.uid('sc'), title: sh ? sh.title : '', from: 'phone', sent: true}, r))) updated++; else added++; });
@@ -233,22 +233,81 @@ function bySection(sh){ const G = {}; scans().filter(r => r.sheet === sh.id).for
   Object.values(G).forEach(L => L.sort((a, b) => a.name.localeCompare(b.name))); return G; }
 function stats(L, max){ if(!L.length) return null; const v = L.map(r => r.score); const mean = v.reduce((a, x) => a + x, 0) / v.length;
   return {n: v.length, mean, mps: max ? mean / max * 100 : 0, hi: Math.max(...v), lo: Math.min(...v), pass: v.filter(x => max && x / max >= 0.75).length}; }
-function report(sh){
-  const max = M.asTotal(sh); let sel = null;
+const isManual = (r) => r.src === 'manual';
+const srcTag = (r) => isManual(r) ? `<span class="src-tag mn" title="Typed in by you${r.totalOnly ? ' · total score only (not in item analysis)' : ''}">✏️ manual${r.totalOnly ? ' · total' : ''}</span>` : `<span class="src-tag ph" title="Scanned with the phone${r.edited ? ' · edited by you' : ''}">📱 scan${r.edited ? ' ✎' : ''}</span>`;
+M.scanSrcTag = srcTag; M.scanIsManual = isManual;
+/* ---------- v6.32 · type a learner's answers (or only the total) by hand ---------- */
+async function manualEntry(sh, sec, rec, back){
+  const key = M.asKey(sh); const F = M.AS_FMTS || {}; const max = M.asTotal(sh);
+  const items = []; let no = 0; sh.parts.forEach(p => { const ch = F[p.fmt] && F[p.fmt].ch; for(let i = 0; i < (+p.n || 0); i++){ items.push({no: no + 1, ch, key: key[no] || ''}); no++; } });
+  const lines = items.filter(x => !x.ch).length;
+  let ans = items.map((it, i) => { const a = rec && rec.ans ? rec.ans[i] : ''; return !it.ch ? '_' : a && it.ch.includes(a) ? a : ''; });
+  let manual = rec ? rec.manual || 0 : 0; let mode = rec && rec.totalOnly ? 'total' : 'items'; let total = rec ? rec.score : '';
+  // learners of this section, from the ECRs / advisory roster
+  let names = []; const want = String(sec || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const src = (M.asSources ? M.asSources() : []).find(x => want && String(x.section).toUpperCase().replace(/[^A-Z0-9]/g, '') === want);
+  if(src){ try { names = (await M.asRosterOf(src)).map(x => x.name); } catch(e){} }
+  if(!names.length) names = knownNames();
+  const done = new Set(scans().filter(r => r.sheet === sh.id && nm(secName(r.section)) === nm(secName(sec))).map(r => nm(r.name)));
+  const right = () => items.reduce((a, it, i) => a + (it.ch && it.key && ans[i] === it.key ? 1 : 0), 0);
+  const score = () => mode === 'total' ? (parseFloat(total) || 0) : right() + manual;
+  M.modal(rec ? `Edit score · ${rec.name}` : `Add score manually · ${sh.title}`, `
+    <div class="row" style="gap:8px;flex-wrap:wrap"><input class="input" id="meN" list="meNL" placeholder="Learner (Last, First)" value="${esc(rec ? rec.name : '')}" style="flex:2;min-width:200px" ${rec ? 'readonly' : ''}><input class="input" id="meS" placeholder="Section" value="${esc(sec || '')}" style="flex:1;min-width:120px" ${rec ? 'readonly' : ''}></div>
+    <datalist id="meNL">${names.map(n => `<option value="${esc(n)}">${done.has(nm(n)) ? 'has a score' : ''}</option>`).join('')}</datalist>
+    <div class="seg" id="meMo" style="margin-top:10px"><button data-m="items" class="${mode === 'items' ? 'on' : ''}">Each answer (counts in item analysis)</button><button data-m="total" class="${mode === 'total' ? 'on' : ''}">Total score only</button></div>
+    <div id="meB" style="margin-top:10px"></div>
+    <div class="row" style="margin-top:12px;align-items:center"><div class="sc-score" style="margin:0"><b id="meSc">0</b><span>/ ${max}</span></div><span class="tiny muted" style="margin-left:10px">Saved as <span class="src-tag mn">✏️ manual</span></span><span class="spacer"></span><button class="btn" id="meX">Back</button>${rec ? '' : '<button class="btn" id="meNx">Save &amp; next</button>'}<button class="btn primary" id="meOk">${ico('save')} Save</button></div>`, b => {
+    const upd = () => { $('#meSc', b).textContent = score(); };
+    const body = () => { const B = $('#meB', b);
+      if(mode === 'total'){ B.innerHTML = `<label class="field" style="width:160px">Score<input class="input" id="meT" inputmode="decimal" value="${esc(total)}" style="font-size:22px"></label><div class="tiny muted" style="margin-top:6px">A total-only score shows in Scores, the ECR upload and the 60% list, but it cannot be counted in the item analysis.</div>`;
+        $('#meT', b).oninput = e => { total = e.target.value; upd(); }; setTimeout(() => $('#meT', b).focus(), 40); return upd(); }
+      B.innerHTML = `<label class="field">Type the answers in order (use a dot or dash for a blank)<input class="input mono" id="meA" value="${esc(ans.filter((a, i) => items[i].ch).map(a => a || '.').join(''))}" placeholder="e.g. ABDCA.BCD…" autocomplete="off" style="letter-spacing:2px"></label>
+        <div class="tiny muted" style="margin-top:4px">…or tap an item to change its letter. Green = matches the key, red = wrong.${key.filter(Boolean).length < items.filter(x => x.ch).length ? ' <span class="low">The answer key is incomplete.</span>' : ''}</div>
+        <div class="mn-grid">${items.map((it, i) => !it.ch ? '' : `<button data-i="${i}" class="${!ans[i] ? 'bl' : it.key && ans[i] === it.key ? 'ok' : it.key ? 'no' : ''}"><i>${it.no}</i>${ans[i] || '–'}</button>`).join('')}</div>
+        ${lines ? `<div class="row" style="gap:8px;margin-top:8px;align-items:center"><span class="small">Write-in items correct</span><button class="btn sm" id="meMm">−</button><b>${manual}</b><button class="btn sm" id="meMp">+</button><span class="small muted">of ${lines}</span></div>` : ''}`;
+      $('#meA', b).oninput = e => { const v = e.target.value.toUpperCase().replace(/[^A-Z.\-_ ]/g, ''); let j = 0;
+        items.forEach((it, i) => { if(!it.ch) return; const c = v[j++]; ans[i] = c && it.ch.includes(c) ? c : ''; });
+        $$('.mn-grid button', b).forEach(x => { const i = +x.dataset.i, it = items[i]; x.className = !ans[i] ? 'bl' : it.key && ans[i] === it.key ? 'ok' : it.key ? 'no' : ''; x.innerHTML = `<i>${it.no}</i>${ans[i] || '–'}`; }); upd(); };
+      $$('.mn-grid button', b).forEach(x => x.onclick = () => { const i = +x.dataset.i, ch = [...items[i].ch, '']; ans[i] = ch[(ch.indexOf(ans[i]) + 1) % ch.length]; body(); });
+      if($('#meMm', b)){ $('#meMm', b).onclick = () => { manual = Math.max(0, manual - 1); body(); }; $('#meMp', b).onclick = () => { manual = Math.min(lines, manual + 1); body(); }; }
+      upd(); };
+    $('#meMo', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; mode = x.dataset.m; $$('#meMo button', b).forEach(y => y.classList.toggle('on', y === x)); body(); };
+    body();
+    const save = () => { const name = $('#meN', b).value.trim(), section = $('#meS', b).value.trim();
+      if(!name){ M.toast('Type or pick the learner'); return false; }
+      const sc = score(); if(mode === 'total' && (total === '' || isNaN(parseFloat(total)))){ M.toast('Type the score'); return false; } if(sc < 0 || sc > max){ M.toast(`The score must be 0 to ${max}`); return false; }
+      const r = rec ? Object.assign({}, rec) : {id: M.uid('sc'), sheet: sh.id, title: sh.title, lk: '', name, section};
+      if(!rec){ const ex = scans().find(x => x.sheet === sh.id && nm(secName(x.section)) === nm(secName(section)) && nm(x.name) === nm(name)); if(ex && !confirm(`${name} already has a score (${ex.score}/${ex.max}). Replace it?`)) return false; if(ex) r.lk = ex.lk || ''; }
+      Object.assign(r, {score: sc, max, ts: Date.now(), sent: false});
+      if(mode === 'total'){ r.ans = ''; r.totalOnly = true; r.right = null; r.manual = 0; } else { r.ans = items.map((it, i) => !it.ch ? '_' : ans[i] || '.').join(''); r.totalOnly = false; r.right = right(); r.manual = manual; }
+      if(rec && !isManual(rec)) r.edited = true; else r.src = 'manual';
+      if(rec){ const L = scans(); const i = L.findIndex(x => x.id === rec.id); if(i >= 0) L[i] = r; M.save(); } else addResult(r);
+      M.toast(`${name.split(',')[0]} · ${sc}/${max} saved`); return true; };
+    $('#meX', b).onclick = () => { M.closeModal(); setTimeout(back, 60); };
+    $('#meOk', b).onclick = () => { if(save()){ M.closeModal(); setTimeout(back, 60); } };
+    if($('#meNx', b)) $('#meNx', b).onclick = () => { if(!save()) return; $('#meN', b).value = ''; ans = items.map(it => it.ch ? '' : '_'); manual = 0; total = ''; body(); $('#meN', b).focus(); };
+  }, true);
+}
+M.scanManual = manualEntry;
+function report(sh, sel0){
+  const max = M.asTotal(sh); let sel = sel0 || null;
   M.modal(`Scores · ${sh.title}`, `<div id="rpBody"></div>`, b => {
     const draw = () => { const G = bySection(sh); const secs = Object.keys(G).sort(); if(!secs.includes(sel)) sel = secs[0] || null;
       if(!secs.length){ $('#rpBody', b).innerHTML = `<div class="empty">No papers scanned yet. Tap <b>📷 Scan</b> on this answer sheet.</div>`; return; }
       const L = G[sel], st = stats(L, max);
       $('#rpBody', b).innerHTML = `
         <div class="seg" id="rpSec" style="flex-wrap:wrap">${secs.map(s => `<button data-s="${esc(s)}" class="${s === sel ? 'on' : ''}">${esc(s)} <span class="tiny muted">${G[s].length}</span></button>`).join('')}</div>
+        <div class="tiny muted" style="margin:6px 0 2px">${(() => { const ph = L.filter(r => !isManual(r)).length, mn = L.length - ph; return `<span class="src-tag ph">📱 ${ph} from phone</span> <span class="src-tag mn">✏️ ${mn} typed in</span>`; })()}</div>
         <div class="rp-stats">${[['Papers', st.n], ['Mean', M.r2(st.mean)], ['MPS', M.r2(st.mps) + '%'], ['Highest', st.hi], ['Lowest', st.lo], ['75% and up', st.pass]].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>
         <div class="table-wrap" style="max-height:50vh"><table><thead><tr><th>#</th><th>Learner</th><th class="num">Score</th><th class="num">%</th><th></th></tr></thead><tbody>
-          ${L.map((r, i) => `<tr><td class="muted">${i + 1}</td><td>${esc(r.name)}</td><td class="num"><b>${r.score}</b> / ${r.max}</td><td class="num">${Math.round(r.score / (r.max || max) * 100)}${r.ecr ? ` <span class="tiny" title="Uploaded to the ECR · Term ${r.ecr.term} · ${r.ecr.comp.toUpperCase()}" style="color:var(--green)">✓ ECR</span>` : ''}</td><td><button class="icon-btn" data-del="${r.id}" title="Delete this score">✕</button></td></tr>`).join('')}
+          ${L.map((r, i) => `<tr><td class="muted">${i + 1}</td><td>${esc(r.name)}${srcTag(r)}</td><td class="num"><b>${r.score}</b> / ${r.max}</td><td class="num">${Math.round(r.score / (r.max || max) * 100)}${r.ecr ? ` <span class="tiny" title="Uploaded to the ECR · Term ${r.ecr.term} · ${r.ecr.comp.toUpperCase()}" style="color:var(--green)">✓ ECR</span>` : ''}</td><td style="white-space:nowrap"><button class="icon-btn" data-ed="${r.id}" title="Edit this score">✏️</button><button class="icon-btn" data-del="${r.id}" title="Delete this score">✕</button></td></tr>`).join('')}
         </tbody></table></div>
-        <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn primary" id="rpE">⬆ Upload scores to ECR</button><button class="btn" id="rpX">${ico('download')} Download Excel</button><button class="btn" id="rpP">${ico('print')} Print</button><button class="btn" id="rpI">🔎 Item analysis</button>${sh.rx ? `<button class="btn" id="rpB">⚠ Below 75% (${L.filter(r => r.score / (r.max || max) < 0.75).length})</button>` : ''}
+        <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn primary" id="rpE">⬆ Upload scores to ECR</button><button class="btn" id="rpX">${ico('download')} Download Excel</button><button class="btn" id="rpP">${ico('print')} Print</button><button class="btn" id="rpM">✏️ Add score manually</button><button class="btn" id="rpI">🔎 Item analysis</button>${sh.rx ? `<button class="btn" id="rpB">⚠ 60% and below (${L.filter(r => M.rxLow(r, max)).length})</button>` : ''}
           ${isPhone() ? `<button class="btn" id="rpSend">📤 Send to MacBook</button>` : ''}<span class="spacer"></span><button class="btn" id="rpC">Close</button></div>`;
       $('#rpSec', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; sel = x.dataset.s; draw(); };
       $$('[data-del]', b).forEach(x => x.onclick = () => { if(!confirm('Delete this score?')) return; M.S.scans = scans().filter(r => r.id !== x.dataset.del); M.save(); draw(); });
+      $$('[data-ed]', b).forEach(x => x.onclick = () => { const r = scans().find(y => y.id === x.dataset.ed); M.closeModal(); setTimeout(() => manualEntry(sh, r.section, r, () => report(sh, secName(r.section))), 60); });
+      $('#rpM', b).onclick = () => { M.closeModal(); setTimeout(() => manualEntry(sh, sel === 'No section' ? '' : sel, null, () => report(sh, sel)), 60); };
       $('#rpX', b).onclick = () => downloadXlsx(sh, G);
       $('#rpE', b).onclick = () => { M.closeModal(); setTimeout(() => toEcr(sh, sel, G[sel]), 60); }; $('#rpP', b).onclick = () => printReport(sh, sel, L, st);
       if($('#rpSend', b)) $('#rpSend', b).onclick = () => sendScores(sh);

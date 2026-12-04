@@ -22,6 +22,13 @@ const store = () => (M.S.asheets = Array.isArray(M.S.asheets) ? M.S.asheets : []
 M.asStore = store;
 const total = (sh) => sh.parts.reduce((a, p) => a + (+p.n || 0), 0);
 M.asTotal = total;
+// v6.32 · which partition an answer sheet goes in (Term Examination · Summative Tests · Quizzes & others) and its term
+const KINDS = [['te','🏛 Term Examination'],['st','📘 Summative Tests'],['ot','📝 Quizzes & others']];
+const kindOf = (s) => s.kind || (s.rx ? 'te' : /\b(term|quarter(ly)?|periodical|final|midterm)\s*(exam|examination|test)\b|\bTE\b/i.test(s.title || '') ? 'te' : /summative|\bST\s*\d/i.test(s.title || '') ? 'st' : 'ot');
+const termOf = (s) => { if(s.term) return String(s.term); if(s.rx && s.rx.term) return String(s.rx.term);
+  const m = String(s.title || '').match(/\b(?:term|quarter)\s*(\d)|\b(?:T|Q)(\d)\b|\b(1st|2nd|3rd)\s*(?:term|quarter)/i); if(!m) return '';
+  return m[1] || m[2] || ({'1st':'1','2nd':'2','3rd':'3'})[String(m[3]).toLowerCase()] || ''; };
+M.asKindOf = kindOf; M.asTermOf = termOf;
 const keyed = (sh) => sh.parts.reduce((a, p) => a + (FMTS[p.fmt] && FMTS[p.fmt].ch ? String(p.key || '').replace(/[^A-Z]/gi, '').slice(0, +p.n).length : 0), 0);
 // the full key, one entry per item number ('' for write-in items)
 M.asKey = (sh) => sh.parts.flatMap(p => { const ch = FMTS[p.fmt] && FMTS[p.fmt].ch; const k = String(p.key || '').toUpperCase().replace(/[^A-Z]/g, '');
@@ -98,6 +105,8 @@ function editor(sh0){
   const asms = (M.S.asm || []).filter(a => a.v === 2);
   M.modal(sh.id ? 'Edit answer sheet' : 'New answer sheet', `
     <label class="field">Name of the assessment (printed on the sheet)<input class="input" id="asT" value="${esc(sh.title)}" placeholder="e.g. Summative Test 1 · Term 2"></label>
+    <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:10px;align-items:flex-end"><label class="field">Kind of assessment<div class="seg" id="asK">${KINDS.map(([k, l]) => `<button data-k="${k}" class="${k === kindOf(sh) ? 'on' : ''}">${l}</button>`).join('')}</div></label>
+      <label class="field">Term<div class="seg" id="asTm">${['1','2','3'].map(t => `<button data-t="${t}" class="${t === termOf(sh) ? 'on' : ''}">Term ${t}</button>`).join('')}</div></label></div>
 
     <div class="row" style="margin-top:14px"><h3 style="margin:0">Items and answer key</h3><span class="spacer"></span><span class="small muted" id="asTot"></span></div>
     <div id="asParts" style="margin-top:8px"></div>
@@ -125,7 +134,11 @@ function editor(sh0){
     $('#asAdd', b).onclick = () => { sh.parts.push({n: 10, fmt: 'abcd', label: '', key: ''}); draw(); };
 
     $('#asX', b).onclick = M.closeModal;
+    $('#asK', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; sh.kind = x.dataset.k; $$('#asK button', b).forEach(y => y.classList.toggle('on', y === x)); };
+    $('#asTm', b).onclick = e => { const x = e.target.closest('button'); if(!x) return; sh.term = x.dataset.t; $$('#asTm button', b).forEach(y => y.classList.toggle('on', y === x)); };
+    $('#asT', b).oninput = () => { if(!sh.kind) $$('#asK button', b).forEach(y => y.classList.toggle('on', y.dataset.k === kindOf({title: $('#asT', b).value}))); if(!sh.term) $$('#asTm button', b).forEach(y => y.classList.toggle('on', y.dataset.t === termOf({title: $('#asT', b).value}))); };
     const save = () => { sh.title = $('#asT', b).value.trim(); if(!sh.title){ M.toast('Type the name of the assessment'); return null; }
+      if(!sh.kind) sh.kind = kindOf(sh); if(!sh.term && termOf(sh)) sh.term = termOf(sh);
       if(!total(sh)){ M.toast('Add at least one item'); return null; }
       if(!O().layout(sh.parts).fits){ M.toast('Too many items for a half sheet'); return null; }
       const L = store(); if(sh.id){ const i = L.findIndex(x => x.id === sh.id); if(i >= 0) L[i] = sh; else L.push(sh); } else { sh.id = M.uid('as'); sh.created = new Date().toISOString(); L.push(sh); }
@@ -185,18 +198,25 @@ M.asheetSection = function(box){
   const L = [...store()].sort((a, b) => (b.edited || b.created || '').localeCompare(a.edited || a.created || ''));
   const nScans = (id) => (M.S.scans || []).filter(r => r.sheet === id).length;
   const phone = /iPhone|iPod|Android/i.test(navigator.userAgent);
+  const tf = M.S.ui.asTerm || 'all';
   box.innerHTML = `<div class="card as-head"><div class="row" style="gap:12px;flex-wrap:wrap"><div class="grow"><h2 style="margin:0">${ico('assess','width:22px;height:22px;vertical-align:-4px')} Answer sheets</h2>
       <div class="small muted" style="margin-top:4px">1 · Make the sheet and its answer key &nbsp; 2 · Print (2 per A4 page) &nbsp; 3 · Scan with your phone &nbsp; 4 · See the scores per section</div></div>
       <button class="btn sm" id="asRx" title="${phone ? 'Take in an answer key shown on your MacBook' : 'Take in the scores scanned on your iPhone'}">📥 ${phone ? 'Receive key' : 'Receive scores from iPhone'}</button>
-      <button class="btn" id="asRxN">🏛 Region X term exam ${M.newTag('rx-exam')}</button><button class="btn primary" id="asNew">${ico('plus')} New answer sheet</button></div></div>
-    ${L.length ? `<div class="as-cards">${L.map(s => { const k = keyed(s), bub = s.parts.reduce((a, p) => a + (FMTS[p.fmt] && FMTS[p.fmt].ch ? +p.n : 0), 0), n = nScans(s.id);
+      <button class="btn" id="asRxN">🏛 Region X term exam ${M.newTag('rx-exam')}</button><button class="btn primary" id="asNew">${ico('plus')} New answer sheet</button></div>
+      ${L.length ? `<div class="row" style="gap:8px;margin-top:12px;align-items:center"><span class="small muted">Show</span><div class="seg" id="asTf">${[['all','All terms'],['1','Term 1'],['2','Term 2'],['3','Term 3']].map(([t, l]) => `<button data-t="${t}" class="${t === tf ? 'on' : ''}">${l}</button>`).join('')}</div></div>` : ''}</div>
+    ${L.length ? (() => { const vis = L.filter(s => tf === 'all' || !termOf(s) || termOf(s) === tf);
+      const cardOf = (s) => { const k = keyed(s), bub = s.parts.reduce((a, p) => a + (FMTS[p.fmt] && FMTS[p.fmt].ch ? +p.n : 0), 0), n = nScans(s.id);
       return `<div class="card as-card"><div class="row" style="align-items:flex-start"><div class="grow"><div class="title"><b>${esc(s.title)}</b></div>
-          <div class="tiny muted" style="margin-top:3px">${s.rx ? `<span class="chip gold" style="font-size:10px;padding:1px 7px">🏛 Region X sheet</span> Grade ${esc(s.rx.grade)} · Term ${esc(s.rx.term)} · ` : ''}${total(s)} items${k < bub ? ` · <span class="low">answer key ${k}/${bub}</span>` : ''}</div></div>
+          <div class="tiny muted" style="margin-top:3px">${s.rx ? `<span class="chip gold" style="font-size:10px;padding:1px 7px">🏛 Region X sheet</span> Grade ${esc(s.rx.grade)} · Term ${esc(s.rx.term)} · ` : termOf(s) ? `Term ${esc(termOf(s))} · ` : `<span class="chip" style="font-size:10px;padding:1px 7px" title="Edit the sheet to set its term">no term</span> `}${total(s)} items${k < bub ? ` · <span class="low">answer key ${k}/${bub}</span>` : ''}</div></div>
           <div class="as-menu"><button class="icon-btn" data-asm="${s.id}" title="More">⋯</button><div class="as-pop" hidden><button data-ase="${s.id}">${ico('edit')} ${s.rx ? 'Exam · key · TOS' : 'Edit'}</button><button data-ask="${s.id}">📱 Send key to iPhone</button><button data-asd="${s.id}" class="low">✕ Delete</button></div></div></div>
-        <div class="as-acts">${s.rx ? `<button class="btn sm" data-ase="${s.id}">🏛 Exam · key · TOS</button>` : ''}<button class="btn sm" data-asp="${s.id}">${ico('print')} Print</button><button class="btn sm primary" data-ass="${s.id}">📷 Scan</button><button class="btn sm" data-asr="${s.id}">📊 Scores${n ? ` <span class="chip" style="margin-left:4px;padding:1px 7px">${n}</span>` : ''}</button><button class="btn sm" data-asi="${s.id}" title="How many got each item right or wrong, per section">🔎 Item analysis ${M.newTag('item-analysis')}</button></div></div>`; }).join('')}</div>`
+        <div class="as-acts">${s.rx ? `<button class="btn sm" data-ase="${s.id}">🏛 Exam · key · TOS</button>` : ''}<button class="btn sm" data-asp="${s.id}">${ico('print')} Print</button><button class="btn sm primary" data-ass="${s.id}">📷 Scan</button><button class="btn sm ${n ? 'has-scores' : ''}" data-asr="${s.id}" title="${n ? n + ' score(s) in' : 'No scores yet'}">📊 Scores${n ? ` <span class="chip" style="margin-left:4px;padding:1px 7px">${n}</span>` : ''}</button><button class="btn sm" data-asi="${s.id}" title="How many got each item right or wrong, per section">🔎 Item analysis ${M.newTag('item-analysis')}</button></div></div>`; };
+      return KINDS.map(([k, lab]) => { const G = vis.filter(s => kindOf(s) === k); if(!G.length && k === 'ot') return '';
+        return `<div class="as-part as-part-${k}"><div class="as-part-h"><b>${lab}</b><span class="chip">${G.length}</span><span class="tiny muted">${k === 'te' ? 'regional and school term exams' : k === 'st' ? 'Summative Test 1 · 2 of each term' : 'quizzes, diagnostic and other tests'}</span></div>
+          ${G.length ? `<div class="as-cards">${G.map(cardOf).join('')}</div>` : `<div class="empty small" style="padding:14px">None${tf !== 'all' ? ' for Term ' + tf : ''} yet.</div>`}</div>`; }).join(''); })()
       : `<div class="card" style="margin-top:20px"><div class="empty">No answer sheets yet. Tap <b>New answer sheet</b>.</div></div>`}`;
   const get = (id) => store().find(x => x.id === id);
   $('#asNew', box).onclick = () => editor();
+  if($('#asTf', box)) $('#asTf', box).onclick = e => { const x = e.target.closest('button'); if(!x) return; M.S.ui.asTerm = x.dataset.t; M.save(); M.asheetSection(box); };
   $('#asRxN', box).onclick = () => M.rxEditor();
   $('#asRx', box).onclick = () => M.scanReceive();
   $$('[data-asm]', box).forEach(x => x.onclick = e => { e.stopPropagation(); const pop = x.nextElementSibling; const was = !pop.hidden; $$('.as-pop', box).forEach(p => p.hidden = true); pop.hidden = was; });

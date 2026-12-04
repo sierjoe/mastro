@@ -1954,3 +1954,27 @@ table.month tr.tagrow td.sticky-col{opacity:1}
 .rq-slip .rq-h1{text-align:center;font-size:8pt;line-height:1.2}.rq-slip .rq-h1 b{font-size:9pt}
 .rq-slip.cmp .rq-t{margin:1mm 0;font-size:10pt}.rq-slip.cmp .rq-who{margin-bottom:1mm}.rq-slip.cmp .rq-note{margin-top:1mm}.rq-slip.cmp .rq-sign{margin-top:5mm}
 .rq-act .rq-for{text-align:center;font-size:9pt;margin-bottom:1.5mm}
+
+/* v6.32 · Assessments partitions · scores button with scores · source tags · agreement */
+.as-part{margin-top:22px}
+.as-part-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:14px;border-left:5px solid var(--green);background:rgba(255,255,255,.35)}
+.as-part-te .as-part-h{border-left-color:#c58a00}
+.as-part-st .as-part-h{border-left-color:var(--green)}
+.as-part-ot .as-part-h{border-left-color:#8a8f98}
+.as-part .as-cards{margin-top:12px}
+.btn.has-scores{background:linear-gradient(135deg,#fde047 0%,#fb923c 100%) !important;color:#3b2200 !important;border-color:#f59e0b !important;font-weight:700}
+.btn.has-scores .chip{background:rgba(255,255,255,.7);color:#7c2d12}
+.src-tag{display:inline-block;font-size:10px;padding:1px 6px;border-radius:8px;margin-left:4px;vertical-align:1px;white-space:nowrap}
+.src-tag.ph{background:#e0f2fe;color:#075985}.src-tag.mn{background:#fef3c7;color:#92400e}
+.mn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:5px;max-height:34vh;overflow:auto;margin-top:8px}
+.mn-grid button{border:1px solid var(--line,#d6d6d6);border-radius:8px;background:#fff;padding:4px 2px;font:600 13px/1.2 inherit;cursor:pointer}
+.mn-grid button i{display:block;font-style:normal;font-size:9px;color:#888}
+.mn-grid button.ok{background:#dcfce7;border-color:#22c55e}.mn-grid button.no{background:#fee2e2;border-color:#ef4444}.mn-grid button.bl{background:#f4f4f5}
+.ag-doc .ag-p{font-size:11.5pt;line-height:1.55;text-align:justify;margin:10px 0 12px;text-indent:2em}
+.ag-doc table.ag-t{width:100%;border-collapse:collapse;font-size:10pt}
+.ag-doc table.ag-t th,.ag-doc table.ag-t td{border:1px solid #000;padding:5px 6px;vertical-align:top}
+.ag-doc table.ag-t th{background:#eee}
+.ag-doc table.ag-t td.nm{white-space:nowrap}
+.ag-doc table.ag-t td.sg{width:32mm}.ag-doc table.ag-t td.dt{width:28mm;text-align:center}
+.ag-doc table.ag-t tr{page-break-inside:avoid}
+.rq-retake{margin-top:3px;font-size:.92em;padding:3px 6px;border:1px dashed #b45309;border-radius:5px;background:#fff7ed}

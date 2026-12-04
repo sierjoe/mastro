@@ -190,26 +190,58 @@ async function printDialog(sh, pre){
 }
 M.rxPrint = printDialog;
 
-/* ---------- learners below 75% after the scores are checked / uploaded: list + reprint their answer sheets ---------- */
+/* ---------- v6.32 · learners at 60% and below after the scores are checked / uploaded: list, reprint their sheets, agreement ---------- */
+const CUT = 0.60;
+M.rxLow = (r, max) => r.score / (r.max || max) <= CUT + 1e-9;
 M.rxBelow = function(sh, sec, list){ const max = M.asTotal(sh);
-  const low = list.filter(r => (r.score / (r.max || max)) < 0.75).sort((x, y) => x.score - y.score || x.name.localeCompare(y.name));
-  const need = Math.ceil(max * 0.75);
-  M.modal(`Below 75% · ${sec}`, `<p class="small muted" style="margin-top:0"><b>${esc(sh.title)}</b> · ${list.length} paper(s) · passing mark 75% = <b>${need}</b> of ${max}</p>
-    ${low.length ? `<div class="table-wrap" style="max-height:48vh"><table><thead><tr><th><input type="checkbox" id="blAll" checked></th><th>#</th><th>Learner</th><th class="num">Score</th><th class="num">%</th><th class="num">Short by</th></tr></thead><tbody>
-      ${low.map((r, i) => `<tr><td><input type="checkbox" data-bl="${i}" checked></td><td class="muted">${i + 1}</td><td>${esc(r.name)}</td><td class="num"><b>${r.score}</b> / ${r.max || max}</td><td class="num low">${Math.round(r.score / (r.max || max) * 100)}%</td><td class="num">${need - r.score}</td></tr>`).join('')}</tbody></table></div>`
-      : '<div class="empty small">Everyone in this section reached 75%. 🎉</div>'}
-    <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><span class="small muted" id="blN"></span><span class="spacer"></span>${low.length ? `<button class="btn" id="blP">${ico('print')} Print this list</button><button class="btn primary" id="blGo">${ico('print')} Print answer sheets (Region + MASTRO)</button>` : ''}<button class="btn" id="blX">Close</button></div>`, b => {
+  const low = list.filter(r => M.rxLow(r, max)).sort((x, y) => x.score - y.score || x.name.localeCompare(y.name));
+  const cut = Math.floor(max * CUT + 1e-9);
+  if(M.reqRetakeSync) M.reqRetakeSync(sh, sec, low);
+  const due0 = M.reqDueOf ? M.reqDueOf(sh, sec) : '';
+  M.modal(`60% and below · ${sec}`, `<p class="small muted" style="margin-top:0"><b>${esc(sh.title)}</b> · ${list.length} paper(s) · 60% of ${max} = <b>${cut}</b> — learners with <b>${cut} or lower</b> retake the exam</p>
+    ${low.length ? `<div class="table-wrap" style="max-height:44vh"><table><thead><tr><th><input type="checkbox" id="blAll" checked></th><th>#</th><th>Learner</th><th class="num">Score</th><th class="num">%</th></tr></thead><tbody>
+      ${low.map((r, i) => `<tr><td><input type="checkbox" data-bl="${i}" checked></td><td class="muted">${i + 1}</td><td>${esc(r.name)}${M.scanSrcTag ? M.scanSrcTag(r) : ''}</td><td class="num"><b>${r.score}</b> / ${r.max || max}</td><td class="num low">${Math.round(r.score / (r.max || max) * 100)}%</td></tr>`).join('')}</tbody></table></div>
+      ${due0 ? `<div class="tiny" style="margin-top:8px">📝 Agreement date set: <b>${esc(M.reqFmtDate(due0))}</b> — shown on their lacking-requirement slips.</div>` : ''}`
+      : '<div class="empty small">No one in this section is at 60% or below. 🎉</div>'}
+    <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><span class="small muted" id="blN"></span><span class="spacer"></span>${low.length ? `<button class="btn" id="blP">${ico('print')} Print this list</button><button class="btn" id="blA">📝 Agreement</button><button class="btn primary" id="blGo">${ico('print')} Print answer sheets (Region + MASTRO)</button>` : ''}<button class="btn" id="blX">Close</button></div>`, b => {
     const ticked = () => $$('[data-bl]', b).filter(x => x.checked).map(x => low[+x.dataset.bl]);
-    const cnt = () => { if($('#blN', b)) $('#blN', b).textContent = low.length ? `${low.length} below 75% · ${ticked().length} ticked` : ''; }; cnt();
+    const cnt = () => { if($('#blN', b)) $('#blN', b).textContent = low.length ? `${low.length} at 60% and below · ${ticked().length} ticked` : ''; }; cnt();
     $$('[data-bl]', b).forEach(x => x.onchange = cnt); if($('#blAll', b)) $('#blAll', b).onchange = e => { $$('[data-bl]', b).forEach(x => x.checked = e.target.checked); cnt(); };
     $('#blX', b).onclick = M.closeModal;
     if($('#blGo', b)) $('#blGo', b).onclick = () => { const L = ticked(); if(!L.length) return M.toast('Tick at least one learner'); M.closeModal(); setTimeout(() => printDialog(sh, {sec, names: L.map(r => r.name)}), 60); };
-    if($('#blP', b)) $('#blP', b).onclick = () => { const L = ticked(); M.doPrint(`<div class="rdp">${M.printHeader('LEARNERS BELOW 75% · TERM EXAMINATION')}
-      <table class="rd-info"><tr><td>Examination</td><td><b>${esc(sh.title)}</b></td><td>Section</td><td><b>${esc(sec)}</b></td></tr><tr><td>Passing mark</td><td><b>${need} of ${max} (75%)</b></td><td>Below 75%</td><td><b>${L.length} of ${list.length}</b></td></tr></table>
-      <table class="rd-t"><thead><tr><th>No.</th><th class="l">Name of learner</th><th>Score</th><th>%</th><th>Short by</th><th class="l">Remarks</th></tr></thead><tbody>${L.map((r, i) => `<tr><td>${i + 1}</td><td class="l">${esc(r.name)}</td><td>${r.score} / ${r.max || max}</td><td>${Math.round(r.score / (r.max || max) * 100)}%</td><td>${need - r.score}</td><td></td></tr>`).join('')}</tbody></table>${sign()}</div>`, M.pageCss('A4')); };
+    if($('#blA', b)) $('#blA', b).onclick = () => { const L = ticked(); if(!L.length) return M.toast('Tick at least one learner'); M.closeModal(); setTimeout(() => agreement(sh, sec, L, list), 60); };
+    if($('#blP', b)) $('#blP', b).onclick = () => { const L = ticked(); M.doPrint(`<div class="rdp">${M.printHeader('LEARNERS AT 60% AND BELOW · TERM EXAMINATION')}
+      <table class="rd-info"><tr><td>Examination</td><td><b>${esc(sh.title)}</b></td><td>Section</td><td><b>${esc(sec)}</b></td></tr><tr><td>Cut-off</td><td><b>${cut} of ${max} (60%) and below</b></td><td>Retaking</td><td><b>${L.length} of ${list.length}</b></td></tr></table>
+      <table class="rd-t"><thead><tr><th>No.</th><th class="l">Name of learner</th><th>Score</th><th>%</th><th class="l">Remarks</th></tr></thead><tbody>${L.map((r, i) => `<tr><td>${i + 1}</td><td class="l">${esc(r.name)}</td><td>${r.score} / ${r.max || max}</td><td>${Math.round(r.score / (r.max || max) * 100)}%</td><td></td></tr>`).join('')}</tbody></table>${sign()}</div>`, M.pageCss('A4')); };
   }, true);
   M.onModalClose = () => M.route();
 };
+
+/* ---------- the learners' agreement: A4 portrait, header, 2 sentences, Name · Lacking requirements · Date of compliance · Signature ---------- */
+async function agreement(sh, sec, L, list){
+  const a = sh.rx || {}; const term = String(a.term || sh.term || ''); const subj = `${a.subject || 'English'}${a.grade && !/\d/.test(a.subject || '') ? ' ' + a.grade : ''}`;
+  const iso = (d) => d.toISOString().slice(0, 10); const d7 = new Date(); d7.setDate(d7.getDate() + 7);
+  const due0 = (M.reqDueOf && M.reqDueOf(sh, sec)) || iso(d7);
+  let lack = {}; try { lack = M.reqLackingFor ? await M.reqLackingFor(sec, term, a.grade) : {}; } catch(e){}
+  const fk = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const reqOf = (r) => [`Retake of the ${sh.title} (${r.score}/${r.max || M.asTotal(sh)})`, ...(lack[fk(r.name)] || [])];
+  const nEcr = L.filter(r => (lack[fk(r.name)] || []).length).length;
+  M.modal(`Agreement · ${sec}`, `<p class="small muted" style="margin-top:0">${L.length} learner(s) · A4 portrait · they sign their own row. The date you set also goes on their lacking-requirement slips.</p>
+    <label class="field" style="width:220px">Comply on or before<input class="input" type="date" id="agD" value="${esc(due0)}"></label>
+    <div class="tiny muted" style="margin-top:8px">${Object.keys(lack).length || nEcr ? `${nEcr} of ${L.length} also have lacking Written Works / Performance Tasks in the ECR (Term ${esc(term)}) — listed with the retake.` : `No ECR lacking items found for ${esc(sec)} Term ${esc(term)} — only the retake is listed.`}</div>
+    <div class="table-wrap" style="max-height:38vh;margin-top:10px"><table><thead><tr><th>Learner</th><th>Lacking requirements</th></tr></thead><tbody>${L.map(r => `<tr><td>${esc(r.name)}</td><td class="small">${reqOf(r).map(esc).join('; ')}</td></tr>`).join('')}</tbody></table></div>
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="btn" id="agX">Back</button><button class="btn primary" id="agP">${ico('print')} Save date &amp; print</button></div>`, b => {
+    $('#agX', b).onclick = () => { M.closeModal(); setTimeout(() => M.rxBelow(sh, sec, list), 60); };
+    $('#agP', b).onclick = () => { const due = $('#agD', b).value; if(!due) return M.toast('Set the date of compliance');
+      M.reqSetDue && M.reqSetDue(sh, sec, L.map(r => r.name), due); const D = esc(M.reqFmtDate ? M.reqFmtDate(due) : due);
+      const html = `<div class="rdp ag-doc">${M.printHeader('LEARNERS’ AGREEMENT ON LACKING REQUIREMENTS')}
+        <table class="rd-info"><tr><td>Grade &amp; section</td><td><b>${esc(sec)}</b></td><td>Subject · Term</td><td><b>${esc(subj)}${term ? ' · Term ' + esc(term) : ''}</b></td></tr></table>
+        <p class="ag-p">We, the undersigned learners of ${esc(sec)}, acknowledge that we have lacking requirements in ${esc(subj)}${term ? ', Term ' + esc(term) : ''}, including the retake of the ${esc(sh.title)}, as listed beside our names below. We agree to comply with all of these requirements on or before <b>${D}</b>, and we understand that our teacher will record them in the class record only when they are submitted.</p>
+        <table class="ag-t"><thead><tr><th style="width:7mm">No.</th><th>Name of learner</th><th>Lacking requirements</th><th>Date of compliance</th><th>Signature of learner</th></tr></thead><tbody>
+          ${L.map((r, i) => `<tr><td style="text-align:center">${i + 1}</td><td class="nm">${esc(r.name)}</td><td>${reqOf(r).map(x => '• ' + esc(x)).join('<br>')}</td><td class="dt">${D}</td><td class="sg"></td></tr>`).join('')}</tbody></table>${sign()}</div>`;
+      M.closeModal(); M.doPrint(html, M.pageCss('A4')); M.toast(`Compliance date ${M.reqFmtDate ? M.reqFmtDate(due) : due} saved for ${L.length} learner(s)`); };
+  }, true);
+}
 
 /* ---------- LRN editor for one section (type, paste, or import the SF1) ---------- */
 function lrnEditor(src, roster, back){

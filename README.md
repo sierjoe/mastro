@@ -20,6 +20,14 @@ Offline forms, documents and class management for the class adviser
 - **Printouts**: SF9 in A4 or A5 (portrait or landscape) with DepEd and school seals (upload them in Settings).
 - **Repository** and **Settings** (backup/restore).
 
+### New in v6.32
+- **Term exam retakes at 60% and below** (was below 75%). The list opens after the scores go to the ECR, or from Scores → ⚠ 60% and below.
+- **📝 Agreement**: A4 portrait page with the header and a two-sentence pledge. Table: Name · Lacking requirements (term-exam retake plus the ECR's lacking WW/PT) · Date of compliance · Signature. The date you set appears on their lacking-requirement slips.
+- **Lacking-requirement slips** show a 🔁 retake row and note for learners retaking the term exam, plus the agreed date.
+- **Assessments partitions**: Term filter (All · 1 · 2 · 3) and sections 🏛 Term Examination · 📘 Summative Tests · 📝 Quizzes & others. Set the kind and term when making or editing a sheet; old sheets are sorted by their title.
+- **📊 Scores** turns yellow→orange once a sheet has scores.
+- **✏️ Manual scores**: add or edit a learner's answers by hand (type ABDC… or tap), or only the total. Tags show 📱 scan / ✏️ manual. Item analysis counts typed answers; total-only scores are shown but not counted there.
+
 ### New in v6.31
 - **New Region X RUTE answer sheets for English 7 and English 9** (templates/R10_AnswerSheet_G7.png, _G9.png). They replace the left side of the term-exam printouts for those grades, with the region's **QR code kept exactly as received** (checked: it still reads msrute.deped10.com …grade=7 / grade=9). Name, section, LRN digits and shaded LRN are filled in; School ID, grade and subject are already printed on the new sheets. The MASTRO sheet on the right side is unchanged. Grades 8 and 10 keep the first regional sheet. The phone scanner also reads the new regional sheet by its shaded LRN.
 

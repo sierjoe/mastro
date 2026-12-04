@@ -13,7 +13,34 @@ const CL = {ww: 'Written Work', pt: 'Performance Task'};
 const CS = {ww: 'WW', pt: 'PT'};
 const LABELS = ['On time', 'Late submission', 'Special consideration'];
 
-const store = () => { const R = M.S.req = M.S.req && typeof M.S.req === 'object' ? M.S.req : {}; R.codes = R.codes || {}; R.acts = R.acts || {}; return R; };
+const store = () => { const R = M.S.req = M.S.req && typeof M.S.req === 'object' ? M.S.req : {}; R.codes = R.codes || {}; R.acts = R.acts || {}; R.retake = R.retake || {}; return R; };
+/* ---------- v6.32 · term-exam retakes (learners at 60% and below) and the compliance date agreed on ---------- */
+const fk = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const secMatch = (E, sec, grade) => { const a = fk(sec), b = fk(E.section); return !!(a && b && a.endsWith(b)) && (!grade || !E.grade || String(E.grade) === String(grade)); };
+const fmtDate = (d) => { if(!d) return ''; const x = new Date(d + 'T00:00:00'); return isNaN(x) ? d : x.toLocaleDateString(undefined, {month: 'long', day: 'numeric', year: 'numeric'}); };
+M.reqFmtDate = fmtDate;
+// keep the list of one sheet + section in step with who is at 60% and below now
+M.reqRetakeSync = function(sh, sec, low){ const R = store().retake; const pre = sh.id + '|' + fk(sec) + '|'; const keep = new Set();
+  low.forEach(r => { const k = pre + fk(r.name); keep.add(k); const o = R[k] || {};
+    R[k] = Object.assign(o, {sheet: sh.id, title: sh.title, sec, name: r.name, score: r.score, max: r.max, term: String((sh.rx && sh.rx.term) || sh.term || ''), grade: String((sh.rx && sh.rx.grade) || ''), at: o.at || new Date().toISOString()}); });
+  Object.keys(R).forEach(k => { if(k.startsWith(pre) && !keep.has(k)) delete R[k]; }); M.save(); };
+M.reqSetDue = function(sh, sec, names, due){ const R = store().retake; const pre = sh.id + '|' + fk(sec) + '|'; names.forEach(n => { const e = R[pre + fk(n)]; if(e) e.due = due; }); M.save(); };
+M.reqDueOf = (sh, sec) => { const R = store().retake; const pre = sh.id + '|' + fk(sec) + '|'; const d = Object.keys(R).filter(k => k.startsWith(pre)).map(k => R[k].due).filter(Boolean); return d.sort().pop() || ''; };
+const retakesOf = (E, t, name) => Object.values(store().retake).filter(e => secMatch(E, e.sec, e.grade) && (!e.term || e.term === String(t)) && (!name || fk(e.name) === fk(name)));
+// what an ECR says a learner lacks — for the agreement (finds the ECR of the section)
+M.reqLackingFor = async function(sec, term, grade){ const out = {};
+  const Es = (M.S.ecr || []).filter(E => secMatch(E, sec, grade));
+  for(const E of Es){ try { await M.ecrEnsureModel(E); } catch(e){} if(!E.model || !E.model.terms[term]) continue;
+    lackingOf(E, term).forEach(x => { const k = fk(x.name); (out[k] = out[k] || []).push(...x.items.map(it => `${CS[it.k]} ${it.lab}${it.title ? ' · ' + it.title : ''}`)); }); }
+  return out; };
+// lacking learners + learners who only have the retake
+function withRetake(E, t, L){ const model = E.model; const tags = (model.terms[t] && model.terms[t].tags) || {};
+  L.forEach(x => { x.retake = retakesOf(E, t, x.name); });
+  retakesOf(E, t).forEach(e => { if(L.some(x => fk(x.name) === fk(e.name))) return; let slot = '', sx = '';
+    ['M', 'F'].forEach(s => (model.roster[s] || []).forEach((n, i) => { if(!slot && n && fk(n) === fk(e.name)){ slot = s + i; sx = s; } }));
+    if(slot && M.ecrTagOut(M.ecrNormTag(tags[slot]))) return;
+    L.push({slot: slot || 'R:' + fk(e.name), name: slot ? model.roster[sx][+slot.slice(1)] : e.name, sx, items: [], retake: [e]}); });
+  return L; }
 const colKey = (e, t, k, j) => `${e}|${t}|${k}|${j}`;
 const cellKey = (e, t, k, j, slot) => `${e}|${t}|${k}|${j}|${slot}`;
 const today = () => new Date().toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
@@ -45,12 +72,15 @@ function slipHtml(E, t, x, compact){ const S = M.S.settings;
   // the activity is named by the title you gave its column in the ECR (Work on ECR → Titles)
   const rows = x.items.map((it, n) => { const code = codeFor(E, t, it.k, it.j, x.slot, x.name);
     return `<tr><td>${n + 1}</td><td class="l"><b>${CS[it.k]} ${esc(it.lab)}</b>${it.title ? ' · ' + esc(it.title) : ''}</td><td>${it.hps}</td><td class="${it.st === 'Zero score' ? 'z' : ''}">${it.st}</td><td class="code">${code}</td><td></td><td></td></tr>`; }).join('');
+  const rt = (x.retake || []).map((e, n) => `<tr class="rt"><td>${x.items.length + n + 1}</td><td class="l"><b>🔁 Retake</b> · ${esc(e.title)}</td><td>${e.max}</td><td>Retake (${e.score}/${e.max})</td><td class="code">—</td><td></td><td></td></tr>`).join('');
+  const due = (x.retake || []).map(e => e.due).filter(Boolean).sort().pop();
   const teacher = esc(E.teacher || (E.model && E.model.info && E.model.info.teacher) || 'Subject Teacher');
   return `<div class="rq-slip ${compact ? 'cmp' : ''}">${compact ? `<div class="rq-h1"><b>${esc(S.school || '')}</b> · ${esc(E.subject || '')} · ${esc(E.title)} · Term ${esc(t)}</div>` : `<div class="rq-h"><b>${esc(S.school || '')}</b><span>${esc(E.subject || '')} · ${esc(E.title)} · Term ${esc(t)}</span></div>`}
     <div class="rq-t">REMINDER: LACKING REQUIREMENTS</div>
     <div class="rq-who"><span>Name: <b>${esc(x.name)}</b></span><span>Date issued: <b>${today()}</b></span></div>
-    <table class="rq-m"><thead><tr><th>#</th><th class="l">Activity</th><th>HPS</th><th>Status</th><th>Code</th><th>Date complied</th><th>Initial</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="rq-note">Please comply on or before <i class="ln"></i>. Show this slip when you submit.</div>
+    <table class="rq-m"><thead><tr><th>#</th><th class="l">Activity</th><th>HPS</th><th>Status</th><th>Code</th><th>Date complied</th><th>Initial</th></tr></thead><tbody>${rows}${rt}</tbody></table>
+    ${(x.retake || []).length ? `<div class="rq-retake">🔁 <b>Retaking the term examination</b> — scored ${x.retake.map(e => `${e.score}/${e.max}`).join(', ')} (60% and below).${due ? ' Agreed compliance date signed by the learner.' : ''}</div>` : ''}
+    <div class="rq-note">Please comply on or before ${due ? `<b>${esc(fmtDate(due))}</b>` : '<i class="ln"></i>'}. Show this slip when you submit.</div>
     <div class="rq-sign"><div><div class="ln"></div>${teacher}<span>Subject Teacher</span></div><div><div class="ln"></div>Parent / Guardian<span>Signature over printed name</span></div></div></div>`;
 }
 function pages(E, t, list, cells, per){
@@ -94,16 +124,16 @@ M.reqSlips = async function(E){
   const given = terms.filter(t => { const T = model.terms[t]; return ['ww', 'pt'].some(k => (T.hps[k] || []).some(h => isNum(h) && h > 0)); });
   const ui = M.reqUI = M.reqUI && M.reqUI.e === E.id ? M.reqUI : {e: E.id, t: given[given.length - 1] || terms[terms.length - 1], pick: new Set(), mode: 'all', acts: true, per: 8};
   const draw = () => {
-    const t = ui.t; const L = lackingOf(E, t); const cols = []; L.forEach(x => x.items.forEach(it => { if(!cols.some(c => c.k === it.k && c.j === it.j)) cols.push(it); }));
+    const t = ui.t; const L = withRetake(E, t, lackingOf(E, t)); const cols = []; L.forEach(x => x.items.forEach(it => { if(!cols.some(c => c.k === it.k && c.j === it.j)) cols.push(it); }));
     cols.sort((a, b) => (a.k + a.j).localeCompare(b.k + b.j, undefined, {numeric: true}));
     const R = store(); const done = Object.entries(R.codes).filter(([, v]) => v.e === E.id && v.t === t && v.done);
     const nItems = L.reduce((a, x) => a + x.items.length, 0); const madeActs = cols.filter(c => R.acts[colKey(E.id, t, c.k, c.j)]).length;
     M.modal(`Lacking requirements · ${E.title} · ${E.subject}`, `
       <div class="row" style="gap:8px;flex-wrap:wrap"><div class="seg" id="rqT">${terms.map(x => `<button data-t="${x}" class="${x === t ? 'on' : ''}">Term ${x}</button>`).join('')}</div><span class="spacer"></span>
-        <span class="chip ${nItems ? 'red' : 'green'}">${L.length} learner(s) · ${nItems} lacking</span><span class="chip">${done.length} complied with code</span></div>
+        <span class="chip ${nItems ? 'red' : 'green'}">${L.length} learner(s) · ${nItems} lacking</span>${L.some(x => (x.retake || []).length) ? `<span class="chip gold">🔁 ${L.filter(x => (x.retake || []).length).length} retaking the term exam</span>` : ''}<span class="chip">${done.length} complied with code</span></div>
       <p class="tiny muted" style="margin:8px 0 0">Lacking = a Written Work or Performance Task with a highest possible score, where the learner's score is blank or 0. NLP / T/O learners are left out.</p>
       ${L.length ? `<div class="table-wrap" style="max-height:36vh;margin-top:10px"><table class="rq-list"><thead><tr><th><input type="checkbox" id="rqAll" ${ui.mode === 'all' ? 'checked' : ''}></th><th class="l">Learner</th><th class="l">Lacking</th></tr></thead><tbody>
-        ${L.map(x => `<tr><td><input type="checkbox" data-p="${x.slot}" ${ui.mode === 'all' || ui.pick.has(x.slot) ? 'checked' : ''}></td><td class="l"><b>${esc(x.name)}</b></td><td class="l small">${x.items.map(it => `<span class="rq-chip ${it.st === 'Zero score' ? 'z' : ''}" title="${it.st}">${CS[it.k]} ${esc(it.lab)}${it.title ? ' · ' + esc(it.title) : ''}</span>`).join(' ')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty small" style="margin-top:10px">Nobody is lacking anything this term. 🎉</div>'}
+        ${L.map(x => `<tr><td><input type="checkbox" data-p="${x.slot}" ${ui.mode === 'all' || ui.pick.has(x.slot) ? 'checked' : ''}></td><td class="l"><b>${esc(x.name)}</b></td><td class="l small">${x.items.map(it => `<span class="rq-chip ${it.st === 'Zero score' ? 'z' : ''}" title="${it.st}">${CS[it.k]} ${esc(it.lab)}${it.title ? ' · ' + esc(it.title) : ''}</span>`).join(' ')}${(x.retake || []).map(e => ` <span class="rq-chip z" title="${esc(e.title)} · ${e.score}/${e.max}${e.due ? ' · comply by ' + esc(fmtDate(e.due)) : ''}">🔁 TE retake${e.due ? ' · ' + esc(fmtDate(e.due)) : ''}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty small" style="margin-top:10px">Nobody is lacking anything this term. 🎉</div>'}
       ${cols.length ? `<div class="card" style="margin-top:12px;padding:12px"><div class="row" style="gap:8px;flex-wrap:wrap"><b>Make-up activities</b><span class="chip ${madeActs === cols.length ? 'green' : ''}">${madeActs} of ${cols.length} ready</span><span class="spacer"></span><button class="btn sm" id="rqAsk">✨ Make with Claude</button></div>
         <div class="tiny muted" style="margin-top:4px">One make-up activity per lacking activity, printed for every learner who lacks it (with his or her code). Tip: give your WW/PT columns titles in Work on ECR → Titles so Claude knows what each activity was.</div>
         <div class="rq-acts">${cols.map(c => { const a = R.acts[colKey(E.id, t, c.k, c.j)]; return `<div class="rq-a"><b>${CS[c.k]} ${esc(c.lab)}</b> <span class="tiny muted">${esc(c.title || 'no title')} · HPS ${c.hps}</span> ${a ? `<span class="chip green" style="font-size:10px;padding:1px 7px">ready</span>` : '<span class="chip" style="font-size:10px;padding:1px 7px">none</span>'} <button class="btn sm" data-ea="${c.k}|${c.j}">${a ? 'View / edit' : 'Write'}</button></div>`; }).join('')}</div>
